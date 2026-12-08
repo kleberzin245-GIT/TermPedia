@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/banner.svg" alt="TermPedia — A Wikipédia no seu terminal, em pixel art" width="900">
+<img src="TermPedia-banner.png" alt="TermPedia — A Wikipédia no seu terminal, em pixel art" width="900">
 
 ### A Wikipédia no seu terminal, em pixel art.
 
