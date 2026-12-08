@@ -1,85 +1,77 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-labelledby="banner-title banner-desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" width="1200" height="420" role="img" aria-labelledby="banner-title banner-desc">
   <title id="banner-title">TermPedia</title>
-  <desc id="banner-desc">Banner de terminal com o nome TermPedia, o lema "A Wikipédia no seu terminal, em pixel art" e um exemplo de uso.</desc>
+  <desc id="banner-desc">Banner estilo Windows XP/Frutiger Aero: colina verde e céu azul ao fundo, uma janela azul com botões minimizar, maximizar e fechar, o nome TermPedia, o lema e carinhas sorridentes.</desc>
 
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#0B1220"/>
-      <stop offset="0.55" stop-color="#0E1726"/>
-      <stop offset="1" stop-color="#111827"/>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2E8FE0"/>
+      <stop offset="0.55" stop-color="#6EC1F5"/>
+      <stop offset="1" stop-color="#BFE8FF"/>
     </linearGradient>
-    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#7DD3FC"/>
-      <stop offset="0.55" stop-color="#34D399"/>
-      <stop offset="1" stop-color="#A7F3D0"/>
+    <linearGradient id="hill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8BD450"/>
+      <stop offset="0.5" stop-color="#5FB531"/>
+      <stop offset="1" stop-color="#3E8E1F"/>
     </linearGradient>
-    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
-      <stop offset="0" stop-color="#22D3EE" stop-opacity="0.20"/>
-      <stop offset="1" stop-color="#22D3EE" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#22D3EE" stop-opacity="0.75"/>
-      <stop offset="1" stop-color="#34D399" stop-opacity="0.15"/>
+    <linearGradient id="titlebar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#0F5FE8"/>
+      <stop offset="0.5" stop-color="#3C8DFF"/>
+      <stop offset="1" stop-color="#1B66E0"/>
+    </linearGradient>
+    <linearGradient id="closered" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F0957E"/>
+      <stop offset="1" stop-color="#D84A3A"/>
+    </linearGradient>
+    <linearGradient id="start" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5DBB4A"/>
+      <stop offset="1" stop-color="#2F7D1E"/>
+    </linearGradient>
+    <linearGradient id="taskbar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3C8DFF"/>
+      <stop offset="0.5" stop-color="#245EDB"/>
+      <stop offset="1" stop-color="#1B4FB8"/>
     </linearGradient>
   </defs>
 
-  <rect x="1" y="1" width="1198" height="298" rx="20" fill="url(#bg)" stroke="#273449" stroke-width="2"/>
-  <circle cx="1015" cy="150" r="190" fill="url(#glow)"/>
+  <rect width="1200" height="420" fill="url(#sky)"/>
+  <g fill="#FFFFFF" opacity="0.85">
+    <ellipse cx="150" cy="62" rx="86" ry="22"/>
+    <ellipse cx="205" cy="48" rx="58" ry="18"/>
+    <ellipse cx="980" cy="52" rx="96" ry="20"/>
+    <ellipse cx="1040" cy="38" rx="54" ry="15"/>
+    <ellipse cx="520" cy="34" rx="64" ry="14" opacity="0.6"/>
+  </g>
+  <path d="M1048,52 L1056,78 L1082,86 L1056,94 L1048,120 L1040,94 L1014,86 L1040,78 Z" fill="#FFFFFF" opacity="0.9"/>
 
-  <circle cx="34" cy="28" r="6.5" fill="#F87171" opacity="0.85"/>
-  <circle cx="58" cy="28" r="6.5" fill="#FBBF24" opacity="0.85"/>
-  <circle cx="82" cy="28" r="6.5" fill="#34D399" opacity="0.85"/>
-
-  <g transform="translate(1030 20)">
-    <rect width="136" height="30" rx="15" fill="#0C1526" stroke="#2A3A52"/>
-    <text x="68" y="20" text-anchor="middle" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" fill="#7DD3FC">v1.0.0</text>
+  <path d="M0,292 C260,222 620,252 1200,204 L1200,420 L0,420 Z" fill="url(#hill)"/>
+  <path d="M0,344 C320,300 760,322 1200,292 L1200,420 L0,420 Z" fill="#2F7D1E" opacity="0.35"/>
+  <g fill="#FFFFFF" opacity="0.8">
+    <circle cx="120" cy="352" r="3"/><circle cx="330" cy="380" r="3"/><circle cx="900" cy="366" r="3"/>
+    <circle cx="1020" cy="392" r="3"/><circle cx="560" cy="398" r="3"/>
+  </g>
+  <g fill="#FFE873" opacity="0.9">
+    <circle cx="210" cy="372" r="3"/><circle cx="760" cy="384" r="3"/><circle cx="1120" cy="360" r="3"/>
   </g>
 
-  <text x="62" y="78" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" letter-spacing="4" fill="#38BDF8" opacity="0.85">TERMINAL · WIKIPÉDIA</text>
-
-  <text x="60" y="130" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="58" font-weight="700" fill="url(#brand)">TermPedia</text>
-
-  <text x="62" y="166" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="20" fill="#94A3B8">A Wikipédia no seu terminal, em pixel art.</text>
-
-  <line x1="62" y1="190" x2="826" y2="190" stroke="#334155" stroke-width="1" opacity="0.45"/>
-
-  <text x="62" y="225" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="20" fill="#34D399">$</text>
-  <text x="88" y="225" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="20" fill="#E2E8F0">termpedia gato</text>
-
-  <path d="M63 251 l6 6 l11 -13" fill="none" stroke="#34D399" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="88" y="258" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" fill="#A7F3D0">Gato · espécie domesticada de felino</text>
-
-  <text x="62" y="286" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#64748B">Python 3.9+  ·  Pillow  ·  Linux · macOS · Windows</text>
-
-  <line x1="880" y1="64" x2="880" y2="252" stroke="#334155" stroke-width="1" opacity="0.45"/>
-
-  <g transform="translate(1015 150)">
-    <circle r="78" fill="none" stroke="url(#ring)" stroke-width="2" stroke-dasharray="4 9" opacity="0.9"/>
-    <circle r="58" fill="#0A1322" stroke="#1E3A4A" stroke-width="2"/>
-
-    <g transform="translate(-35 -46) scale(7)" shape-rendering="crispEdges">
-      <g fill="#7DD3FC">
-        <rect x="1" y="0" width="2" height="1"/>
-        <rect x="7" y="0" width="2" height="1"/>
-        <rect x="0" y="1" width="4" height="1"/>
-        <rect x="6" y="1" width="4" height="1"/>
-        <rect x="0" y="2" width="10" height="7"/>
-        <rect x="1" y="9" width="8" height="1"/>
-      </g>
-      <g fill="#0B1220">
-        <rect x="1" y="1" width="2" height="1"/>
-        <rect x="7" y="1" width="2" height="1"/>
-        <rect x="2" y="4" width="2" height="1"/>
-        <rect x="6" y="4" width="2" height="1"/>
-        <rect x="4" y="7" width="2" height="1"/>
-      </g>
-      <rect x="4" y="6" width="2" height="1" fill="#FB7185"/>
-      <rect x="0" y="8" width="10" height="1" fill="#34D399"/>
-    </g>
-
-    <circle cx="62" cy="-48" r="4" fill="#34D399"/>
-    <circle cx="-68" cy="34" r="3" fill="#38BDF8" opacity="0.8"/>
-
-    <text x="0" y="100" text-anchor="middle" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#64748B">pixel art no terminal</text>
+  <rect x="210" y="64" width="780" height="278" rx="12" fill="#ECE9D8" stroke="#0831D9" stroke-width="3"/>
+  <path d="M210,76 Q210,64 222,64 H978 Q990,64 990,76 V110 H210 Z" fill="url(#titlebar)"/>
+  <rect x="228" y="80" width="16" height="16" rx="3" fill="#FFFFFF" opacity="0.9"/>
+  <text x="254" y="98" font-family="Tahoma, 'Segoe UI', sans-serif" font-size="23" font-weight="bold" fill="#FFFFFF">TermPedia — C:\termpedia\gato :)</text>
+  <g font-family="Tahoma, 'Segoe UI', sans-serif" font-size="17" font-weight="bold" fill="#FFFFFF" text-anchor="middle">
+    <rect x="898" y="76" width="30" height="26" rx="5" fill="#3C7BE0" stroke="#FFFFFF" stroke-width="1.5"/>
+    <text x="913" y="95">_</text>
+    <rect x="934" y="76" width="30" height="26" rx="5" fill="#3C7BE0" stroke="#FFFFFF" stroke-width="1.5"/>
+    <text x="949" y="95">□</text>
+    <rect x="970" y="76" width="30" height="26" rx="5" fill="url(#closered)" stroke="#FFFFFF" stroke-width="1.5"/>
+    <text x="985" y="95">X</text>
   </g>
+
+  <text x="252" y="208" font-family="Tahoma, 'Segoe UI', sans-serif" font-size="66" font-weight="bold"><tspan fill="#10243E">Term</tspan><tspan fill="#3E9B34">Pedia</tspan></text>
+  <text x="254" y="256" font-family="Tahoma, 'Segoe UI', sans-serif" font-size="27" fill="#245EDB">A Wikipédia no seu terminal, em pixel art.</text>
+  <text x="254" y="308" font-family="Tahoma, 'Segoe UI', sans-serif" font-size="25" fill="#3E9B34">:)  :3  (&gt;//&lt;)  (&gt;_&lt;)  :/  :D</text>
+
+  <rect x="0" y="388" width="1200" height="32" fill="url(#taskbar)"/>
+  <path d="M0,388 H118 Q158,404 118,420 H0 Z" fill="url(#start)"/>
+  <text x="18" y="411" font-family="Tahoma, 'Segoe UI', sans-serif" font-size="19" font-weight="bold" font-style="italic" fill="#FFFFFF">iniciar :)</text>
+  <text x="1180" y="411" text-anchor="end" font-family="Tahoma, 'Segoe UI', sans-serif" font-size="16" fill="#FFFFFF">14:32 :3</text>
 </svg>

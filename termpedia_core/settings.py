@@ -122,7 +122,7 @@ def normalize_toggle(value: Any) -> bool:
 def theme_name(value: Any) -> str:
     """Valida e normaliza um tema, rejeitando valores desconhecidos."""
     if not isinstance(value, str):
-        raise ValueError("Tema desconhecido. Use escuro, claro, mono ou neon.")
+        raise ValueError("Tema desconhecido. Use xp, escuro, claro, mono ou neon.")
     key = _fold(value.strip())
     aliases = {
         "dark": "escuro",
@@ -130,11 +130,17 @@ def theme_name(value: Any) -> str:
         "mono": "mono",
         "monocromatico": "mono",
         "neon": "neon",
+        "xp": "xp",
+        "windows": "xp",
+        "winxp": "xp",
+        "luna": "xp",
+        "frutiger": "xp",
+        "aero": "xp",
         "escuro": "escuro",
         "claro": "claro",
     }
     if key not in aliases:
-        raise ValueError("Tema desconhecido. Use escuro, claro, mono ou neon.")
+        raise ValueError("Tema desconhecido. Use xp, escuro, claro, mono ou neon.")
     return aliases[key]
 
 

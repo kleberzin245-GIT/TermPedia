@@ -119,7 +119,7 @@ DEFAULT_CONFIG = {
     "render": "auto",
     "dither": False,
     "resumo": "medio",
-    "tema": "escuro",
+    "tema": "xp",
     "animacoes": True,
 }
 
@@ -149,7 +149,7 @@ COMMANDS = (
     ("config cores <4-64>", "", "Define a paleta"),
     ("config render <modo>", "", "Define blocos, braille ou ASCII"),
     ("config dither <on|off>", "", "Liga ou desliga o dithering"),
-    ("config tema <nome>", "", "Define escuro, claro, mono ou neon"),
+    ("config tema <nome>", "", "Define xp, escuro, claro, mono ou neon"),
     ("config animacoes <on|off>", "", "Liga ou desliga animações"),
     ("limpar [sim]", "", "Apaga histórico e cache"),
     ("ajuda", "help, h, ?", "Mostra a ajuda"),

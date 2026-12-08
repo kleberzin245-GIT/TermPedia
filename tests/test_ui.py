@@ -69,7 +69,7 @@ class ConsoleColorTests(unittest.TestCase):
         self.assertEqual(console.symbol("✔", "+"), "+")
 
     def test_combined_styles_use_semicolons(self) -> None:
-        console = self._console({"TERM": "xterm"})
+        console = self._console({"TERM": "xterm"}, theme="escuro")
         styled = console.style("x", "cyan", "bold")
         self.assertEqual(styled, "\x1b[1;96mx\x1b[0m")
 
@@ -171,6 +171,7 @@ class ConsoleLayoutTests(unittest.TestCase):
         )
         rendered = strip_ansi(output.getvalue())
         self.assertIn("RESUMO", rendered)
+        self.assertIn("[_][^][X]", rendered)
         self.assertIn("rodapé", rendered)
         table_rows = [
             line
@@ -189,6 +190,10 @@ class ConsoleLayoutTests(unittest.TestCase):
         self.assertEqual(console.theme, "neon")
         console.set_theme("claro")
         self.assertEqual(console.theme, "claro")
+        console.set_theme("xp")
+        self.assertEqual(console.theme, "xp")
+        console.success("pronto")
+        self.assertIn(":)", output.getvalue())
 
     def test_list_item_long_meta_fits_width(self) -> None:
         console, output, _ = self._console(40)

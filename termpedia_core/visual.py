@@ -85,6 +85,20 @@ THEMES: dict[str, dict[str, str]] = {
         "link": "#5EEAD4",
         "highlight": "#FF9EFF",
     },
+    "xp": {
+        "text": "#EAF6FF",
+        "accent": "#4EA3FF",
+        "accent2": "#7ED321",
+        "secondary": "#9AD7FF",
+        "muted": "#7E97B8",
+        "success": "#7ED321",
+        "error": "#FF6B57",
+        "warning": "#FFC94D",
+        "selection": "#245EDB",
+        "border": "#3B6FE0",
+        "link": "#7CC4FF",
+        "highlight": "#FFE066",
+    },
 }
 
 THEME_NAMES = tuple(THEMES)
@@ -95,6 +109,12 @@ _THEME_ALIASES = {
     "monocromatico": "mono",
     "monocromático": "mono",
     "neon": "neon",
+    "xp": "xp",
+    "windows": "xp",
+    "winxp": "xp",
+    "luna": "xp",
+    "frutiger": "xp",
+    "aero": "xp",
     "escuro": "escuro",
     "claro": "claro",
 }
@@ -185,7 +205,7 @@ def pad(text: str, width: int) -> str:
 class Palette:
     """Converte nomes semânticos em sequências ANSI conforme a capacidade."""
 
-    def __init__(self, theme: str = "escuro") -> None:
+    def __init__(self, theme: str = "xp") -> None:
         self.theme = normalize_theme(theme)
         self.colors = dict(THEMES[self.theme])
 
@@ -227,7 +247,7 @@ def normalize_theme(value: Any) -> str:
             return _THEME_ALIASES[key]
         if key in THEMES:
             return key
-    return "escuro"
+    return "xp"
 
 
 def _hex_rgb(value: str) -> tuple[int, int, int]:
@@ -395,8 +415,22 @@ def render_panel(
             + 4,
         ),
     )
+    if palette.theme == "xp" and display_title:
+        needed = display_width(display_title) + 14
+        inner = max(inner, min(needed, max(12, width - 2)))
     prefix = f"{corners[0]}{horizontal}"
-    if display_title:
+    xp_buttons = "[_][□][X]" if unicode else "[_][^][X]"
+    if display_title and palette.theme == "xp":
+        head = f"{corners[0]} {truncate(display_title, max(1, inner - 13))} "
+        fill = horizontal * max(
+            0, (inner + 1) - display_width(head) - display_width(xp_buttons)
+        )
+        top = (
+            palette.style(head + fill, "text", "bg:accent", "bold", mode=mode)
+            + palette.style(xp_buttons[:-3], "text", "bg:accent", "bold", mode=mode)
+            + palette.style(xp_buttons[-3:], "text", "bg:error", "bold", mode=mode)
+        )
+    elif display_title:
         label = f" {truncate(display_title, inner - 6)} "
         top = (
             palette.style(prefix, "border", mode=mode)
@@ -605,7 +639,7 @@ class Console:
         env: Optional[Mapping[str, str]] = None,
         width: Optional[int] = None,
         height: Optional[int] = None,
-        theme: str = "escuro",
+        theme: str = "xp",
         animations: Optional[bool] = None,
     ) -> None:
         self.stream = stream or sys.stdout
@@ -703,6 +737,17 @@ class Console:
         char = self.symbol("─", "-")
         self.write(" " * indent + self.style(char * size, "dim"))
 
+    def _xp_titlebar(self, title: str, width: int) -> str:
+        """Barra de título estilo janela do XP, com botões decorativos."""
+        buttons = "[_][□][X]" if self.unicode else "[_][^][X]"
+        label = truncate(f" {title} ", max(1, width - display_width(buttons)), suffix="")
+        fill = " " * max(0, width - display_width(label) - display_width(buttons))
+        return (
+            self.style(label + fill, "text", "bg:accent", "bold")
+            + self.style(buttons[:-3], "text", "bg:accent", "bold")
+            + self.style(buttons[-3:], "text", "bg:error", "bold")
+        )
+
     def banner(
         self,
         art: Sequence[str],
@@ -715,6 +760,12 @@ class Console:
         """Banner com degradê vertical e versão compacta em terminais estreitos."""
         self.blank()
         art_width = max((display_width(line) for line in art), default=0)
+        if self.palette.theme == "xp":
+            bar_width = max(20, min(self.width - 2, max(art_width + 2, 64)))
+            self.write(
+                "  " + self._xp_titlebar(f"{app_name} — {tagline}", bar_width)
+            )
+        display_tagline = tagline + " :3" if self.palette.theme == "xp" else tagline
         if self.unicode and art_width and self.width >= art_width + 2:
             colors = gradient(
                 self.palette.color("accent"),
@@ -732,8 +783,8 @@ class Console:
                 )
                 padding = 2 + max(0, (art_width - display_width(label)) // 2)
                 self.write(" " * padding + self.style(label, "dim"))
-            tagline_padding = 2 + max(0, (art_width - display_width(tagline)) // 2)
-            self.write(" " * tagline_padding + self.style(tagline, "dim"))
+            tagline_padding = 2 + max(0, (art_width - display_width(display_tagline)) // 2)
+            self.write(" " * tagline_padding + self.style(display_tagline, "dim"))
         else:
             marker = self.symbol("❯", ">")
             dot = self.symbol("·", "-")
@@ -744,7 +795,7 @@ class Console:
                 + self.style(app_name, "bold")
                 + self.style(f"  {dot}  v{version}", "dim")
             )
-            for line in wrap_text(tagline, max(20, self.width - 5)):
+            for line in wrap_text(display_tagline, max(20, self.width - 5)):
                 self.write("     " + self.style(line, "dim"))
         self.rule(min(self.width, 52))
 
@@ -829,19 +880,19 @@ class Console:
 
     def success(self, message: str) -> None:
         mark = self.symbol("✔", "+")
-        self.write(f"  {self.style(mark, 'success', 'bold')} {message}")
+        self.write(f"  {self.style(mark, 'success', 'bold')} {message} {self.style(':)', 'success')}")
 
     def warning(self, message: str) -> None:
         mark = self.symbol("!", "!")
-        self.write(f"  {self.style(mark, 'warning', 'bold')} {message}")
+        self.write(f"  {self.style(mark, 'warning', 'bold')} {message} {self.style(':/', 'warning')}")
 
     def error(self, message: str) -> None:
         mark = self.symbol("✘", "x")
-        self.write(f"  {self.style(mark, 'error', 'bold')} {message}")
+        self.write(f"  {self.style(mark, 'error', 'bold')} {message} {self.style('(>_<)', 'error')}")
 
     def info(self, message: str) -> None:
         mark = self.symbol("•", "-")
-        self.write(f"  {self.style(mark, 'accent')} {message}")
+        self.write(f"  {self.style(mark, 'accent')} {message} {self.style(':3', 'accent')}")
 
     def _wrap(self, text: str, width: int) -> list[str]:
         return wrap_text(text, max(10, width)) or [""]

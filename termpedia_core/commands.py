@@ -1325,7 +1325,7 @@ def _config_menu(app: App) -> int:
             "resumo": "Tamanho do resumo (curto, medio, longo): ",
             "render": "Renderizador (auto, blocos, braille, ascii): ",
             "dither": "Dither (on/off): ",
-            "tema": "Tema (escuro, claro, mono, neon): ",
+            "tema": "Tema (xp, escuro, claro, mono, neon): ",
             "animacoes": "Animações (on/off): ",
         }
         value = app.ui.ask("  " + hints[key]).strip()
@@ -1418,7 +1418,7 @@ def print_help(ui: Any) -> None:
         ("--dither", "ativar dithering na quantização"),
         ("--sem-imagem", "não mostrar imagem"),
         ("--ascii", "mostrar imagem em ASCII"),
-        ("--tema <nome>", "escuro, claro, mono ou neon"),
+        ("--tema <nome>", "xp, escuro, claro, mono ou neon"),
         ("--render <modo>", "auto, blocos, braille ou ascii"),
         ("--sem-animacoes", "desliga animações nesta execução"),
         ("--", "trata o restante como assunto literal"),

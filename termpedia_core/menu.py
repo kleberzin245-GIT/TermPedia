@@ -161,11 +161,11 @@ def _menu_loop(app: App) -> int:
             line = app.ui.ask()
         except EOFError:
             app.ui.blank()
-            app.ui.write("  " + app.ui.style("Até logo.", "cyan"))
+            app.ui.write("  " + app.ui.style("Até logo. :3", "cyan"))
             return 0
         except KeyboardInterrupt:
             app.ui.blank()
-            app.ui.write("  " + app.ui.style("Até logo.", "cyan"))
+            app.ui.write("  " + app.ui.style("Até logo. :3", "cyan"))
             return 0
 
         text = line.strip()
@@ -173,7 +173,7 @@ def _menu_loop(app: App) -> int:
             continue
         command = sanitize_text(text, single_line=True).casefold()
         if command in MENU_QUIT:
-            app.ui.write("  " + app.ui.style("Até logo.", "cyan"))
+            app.ui.write("  " + app.ui.style("Até logo. :3", "cyan"))
             return 0
         if command in MENU_CLEAR:
             app.ui.clear()
@@ -191,7 +191,7 @@ def _menu_loop(app: App) -> int:
             dispatch(app, argv)
         except (EOFError, KeyboardInterrupt):
             app.ui.blank()
-            app.ui.write("  " + app.ui.style("Até logo.", "cyan"))
+            app.ui.write("  " + app.ui.style("Até logo. :3", "cyan"))
             return 0
         except Exception as exc:
             if os.environ.get(DEBUG_ENV):

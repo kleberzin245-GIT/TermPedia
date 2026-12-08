@@ -59,7 +59,7 @@ atalhos e preferências ficam em um único arquivo local.
 | 🌍 | **Idiomas na hora** | `en:cat`, `es:gato` ou `fr:chat` trocam de Wikipédia; langlinks ajudam quando o título não existe. |
 | 🧭 | **Desambiguação** | Termos ambíguos mostram opções com uma linha de descrição. |
 | 📖 | **Leitura completa** | Texto paginado, busca interna com `/termo`, `n`/`N` e artigos relacionados ao final. |
-| 🎨 | **Quatro temas** | `escuro`, `claro`, `mono` e `neon`, com painéis arredondados, tabelas alinhadas e spinner braille. |
+| 🪟 | **Tema XP (padrão)** | Visual Windows XP/Frutiger Aero: barrinha azul com botões `[_][□][X]`, céu e colina verde, e carinhas `:)` `:3` por todo o terminal — mais `escuro`, `claro`, `mono` e `neon`. |
 | 🕘 | **Histórico e favoritos** | Datas relativas, filtros locais, frequência de uso e abertura por número. |
 | 🔐 | **Dados locais** | Arquivo privado, gravação atômica e cache de API com validade de 24 h. |
 | 🛡️ | **Terminal seguro** | Texto da rede é sanitizado; URLs de imagem são validadas. |
@@ -144,7 +144,7 @@ $ termpedia config
   render          auto
   dither          off
   resumo          médio
-  tema            escuro
+  tema            xp
   animações       on
     Altere com 'config idioma en', 'config render braille', 'config tema neon'
     ou 'config dither on'.
@@ -447,7 +447,7 @@ como fallback. Com `TERMPEDIA_OFFLINE=1`, nenhuma conexão é aberta.
 | `config render <modo>` | | Define `auto`, `blocos`, `braille` ou `ascii` |
 | `config dither <on\|off>` | | Liga ou desliga o dithering |
 | `config resumo <tamanho>` | | Define `curto`, `medio` ou `longo` |
-| `config tema <nome>` | | Define `escuro`, `claro`, `mono` ou `neon` |
+| `config tema <nome>` | | Define `xp` (padrão), `escuro`, `claro`, `mono` ou `neon` |
 | `config animacoes <on\|off>` | | Liga ou desliga o spinner e animações |
 | `limpar [sim]` | | Apaga histórico e cache (pede confirmação) |
 | `ajuda` | `help`, `h`, `?` | Ajuda |
@@ -466,7 +466,7 @@ como fallback. Com `TERMPEDIA_OFFLINE=1`, nenhuma conexão é aberta.
 | `--dither` | Ativa dithering na quantização |
 | `--sem-imagem` | Não mostra imagem |
 | `--ascii` | Mostra a imagem em ASCII |
-| `--tema <nome>` | `escuro`, `claro`, `mono` ou `neon` nesta execução |
+| `--tema <nome>` | `xp`, `escuro`, `claro`, `mono` ou `neon` nesta execução |
 | `--render <modo>` | `auto`, `blocos`, `braille` ou `ascii` |
 | `--sem-animacoes` | Desliga o spinner nesta execução |
 | `--` | Trata todo o restante como assunto literal |
@@ -507,16 +507,18 @@ letra ou número. Nomes de comandos são reservados.
 
 ## Temas e aparência
 
-### Quatro temas, uma identidade
+### Cinco temas, uma identidade (XP padrão)
 
 | Tema | Quando usar |
 |:--|:--|
-| `escuro` | Padrão; contraste confortável em terminais escuros |
+| `xp` | **Padrão** — Frutiger Aero: céu azul, colina verde, barrinha de janela `[_][□][X]` e carinhas `:)` `:3` |
+| `escuro` | Contraste confortável em terminais escuros |
 | `claro` | Fundos claros ou papel eletrônico |
 | `mono` | Sem cor, apenas intensidade e bordas |
 | `neon` | Destaques vibrantes para gravações e demonstrações |
 
 ```bash
+termpedia config tema xp       # padrão, estilo Windows XP :)
 termpedia config tema neon
 termpedia --tema claro gato
 termpedia config tema mono
@@ -569,7 +571,7 @@ As preferências ficam em `~/.termpedia/data.json`.
 | `render` | `auto` | `auto`, `blocos`, `braille`, `ascii` |
 | `dither` | `off` | `on` ou `off` |
 | `resumo` | `medio` | `curto`, `medio`, `longo` |
-| `tema` | `escuro` | `escuro`, `claro`, `mono`, `neon` |
+| `tema` | `xp` | `xp`, `escuro`, `claro`, `mono`, `neon` |
 | `animacoes` | `on` | `on` ou `off` |
 
 ```bash

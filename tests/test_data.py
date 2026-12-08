@@ -138,7 +138,7 @@ class DataStoreTests(unittest.TestCase):
         loaded = sanitize_data(payload)
         self.assertEqual(loaded["versao_dados"], 1)
         self.assertEqual(loaded["historico"][0]["frequencia"], 1)
-        self.assertEqual(loaded["config"]["tema"], "escuro")
+        self.assertEqual(loaded["config"]["tema"], "xp")
         self.assertEqual(loaded["config"]["render"], "auto")
         self.assertTrue(loaded["config"]["animacoes"])
 

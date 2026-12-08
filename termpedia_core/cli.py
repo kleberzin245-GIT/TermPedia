@@ -217,9 +217,9 @@ def run(
     theme = parsed.theme
     if theme is None:
         try:
-            theme = theme_name(config.get("tema", "escuro"))
+            theme = theme_name(config.get("tema", "xp"))
         except ValueError:
-            theme = "escuro"
+            theme = "xp"
     ui.set_theme(theme)
     try:
         animations = normalize_toggle(config.get("animacoes", True))
