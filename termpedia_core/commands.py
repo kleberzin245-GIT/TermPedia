@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import sys
+from datetime import datetime
 from html import escape as _html_escape
 from typing import Any, Iterable, Optional, Sequence
 from urllib.parse import quote
@@ -447,12 +448,17 @@ def _show_article(app: App, article: Article) -> int:
     summary = article.extract.strip() or article.description.strip()
     if not summary:
         summary = "Este artigo ainda não tem um resumo em texto."
+    minutes = (len(summary.split()) + 199) // 200
     summary = _truncate_summary(summary, app.summary_limit)
+    description = article.description
+    if minutes:
+        suffix = f"~{minutes} min de leitura"
+        description = f"{description} · {suffix}" if description else suffix
 
     app.ui.article(
         article.title,
         summary,
-        description=article.description,
+        description=description,
         image_lines=image_lines,
         image_width=image_width,
         link=article.url,
@@ -1417,6 +1423,23 @@ def cmd_stats(app: App, tokens: Sequence[str]) -> int:
     return EXIT_OK
 
 
+def cmd_backup(app: App, tokens: Sequence[str]) -> int:
+    """Copia o data.json atual para backups/ com carimbo de data/hora."""
+    if tokens:
+        raise UsageError("O comando 'backup' não recebe argumentos.")
+    if not _persist(app):
+        return EXIT_ERROR
+    backups = app.store.data_dir / "backups"
+    try:
+        backups.mkdir(parents=True, exist_ok=True)
+        target = backups / f"data-{datetime.now().strftime('%Y%m%d-%H%M%S')}.json"
+        shutil.copy2(app.store.path, target)
+    except OSError as exc:
+        raise DataError(f"Não consegui salvar a cópia: {exc}") from exc
+    app.ui.success(f"Cópia dos seus dados salva em {target}")
+    return EXIT_OK
+
+
 def cmd_clear(app: App, tokens: Sequence[str]) -> int:
     if len(tokens) > 1:
         raise UsageError("Uso: limpar [sim]")
@@ -1522,6 +1545,7 @@ _HANDLERS = {
     "atalhos": cmd_shortcuts,
     "config": cmd_config,
     "stats": cmd_stats,
+    "backup": cmd_backup,
     "limpar": cmd_clear,
     "ajuda": cmd_help,
     "versao": cmd_version,

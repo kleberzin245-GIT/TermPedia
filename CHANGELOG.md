@@ -12,6 +12,8 @@ e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
   menu pós-artigo copia o Markdown do artigo atual.
 - GIF de demonstração gerado com VHS em `docs/demo.gif` e embutido no README.
 - Comando `stats`: contagens, tamanho do cache e artigos mais lidos.
+- Comando `backup`: cópia datada dos seus dados em `backups/`.
+- Tempo estimado de leitura (`~N min de leitura`) junto à descrição do artigo.
 - Tema `xp` como padrão, em estilo Windows XP/Frutiger Aero: barrinha de janela
   com botões `[_][□][X]` no banner e nos painéis, banner do GitHub redesenhado
   (céu/colina Bliss) e carinhas (`:)`, `:3`, `:/`, `(>_<)`) nas mensagens de status.

@@ -290,6 +290,12 @@ class ArticleResolutionTests(CommandTestCase):
         self.assertIn("Gato doméstico", rendered)
         self.assertIn("Gato siamês", rendered)
 
+    def test_reading_time_shown_in_article(self) -> None:
+        self.api.articles["Gato"] = make_article("Gato", extract="palavra " * 450)
+        app = self.app()
+        self.assertEqual(dispatch(app, ["Gato"]), EXIT_OK)
+        self.assertIn("~3 min de leitura", self.text())
+
     def test_article_miss_uses_api_suggestion(self) -> None:
         self.api.articles["Gato"] = make_article("Gato")
         self.api.suggestion_value = "Gato"
@@ -465,6 +471,13 @@ class ShortcutConfigClearTests(CommandTestCase):
         self.assertIn("Gato", rendered)
         self.assertIn("3x", rendered)
         self.assertIn("cache", rendered)
+
+    def test_backup_copies_data_file(self) -> None:
+        app = self.app()
+        self.assertEqual(dispatch(app, ["backup"]), EXIT_OK)
+        backups = list((app.store.data_dir / "backups").glob("*.json"))
+        self.assertEqual(len(backups), 1)
+        self.assertIn("historico", backups[0].read_text(encoding="utf-8"))
 
     def test_shortcut_add_list_remove(self) -> None:
         app = self.app()
