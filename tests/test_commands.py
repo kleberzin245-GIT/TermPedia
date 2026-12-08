@@ -443,6 +443,29 @@ class HistoryFavoritesTests(CommandTestCase):
 
 
 class ShortcutConfigClearTests(CommandTestCase):
+    def test_stats_shows_counts_and_top(self) -> None:
+        app = self.app()
+        for _ in range(3):
+            add_history(
+                self.data,
+                article_entry("Gato", "felino", "https://pt.wikipedia.org/wiki/Gato", "pt"),
+            )
+        add_history(
+            self.data,
+            article_entry("Brasil", "", "https://pt.wikipedia.org/wiki/Brasil", "pt"),
+        )
+        cache_dir = app.store.cache_dir
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        (cache_dir / "x.png").write_bytes(b"12345")
+        self.output.seek(0)
+        self.output.truncate(0)
+        self.assertEqual(dispatch(app, ["stats"]), EXIT_OK)
+        rendered = self.text()
+        self.assertIn("ESTATÍSTICAS", rendered)
+        self.assertIn("Gato", rendered)
+        self.assertIn("3x", rendered)
+        self.assertIn("cache", rendered)
+
     def test_shortcut_add_list_remove(self) -> None:
         app = self.app()
         self.assertEqual(dispatch(app, ["atalhos", "add", "br", "Brasil"]), EXIT_OK)

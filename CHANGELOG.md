@@ -11,6 +11,7 @@ e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
   cópia opcional para a área de transferência (`--copiar`); atalho `[e]` no
   menu pós-artigo copia o Markdown do artigo atual.
 - GIF de demonstração gerado com VHS em `docs/demo.gif` e embutido no README.
+- Comando `stats`: contagens, tamanho do cache e artigos mais lidos.
 - Tema `xp` como padrão, em estilo Windows XP/Frutiger Aero: barrinha de janela
   com botões `[_][□][X]` no banner e nos painéis, banner do GitHub redesenhado
   (céu/colina Bliss) e carinhas (`:)`, `:3`, `:/`, `(>_<)`) nas mensagens de status.

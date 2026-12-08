@@ -1362,6 +1362,61 @@ def cmd_config(app: App, tokens: Sequence[str]) -> int:
     return EXIT_OK
 
 
+def _format_bytes(total: int) -> str:
+    if total >= 1024 * 1024:
+        return f"{total / (1024 * 1024):.1f} MB"
+    if total >= 1024:
+        return f"{total / 1024:.0f} KB"
+    return f"{total} B"
+
+
+def cmd_stats(app: App, tokens: Sequence[str]) -> int:
+    """Resumo dos dados locais: contagens, cache e artigos mais lidos."""
+    if tokens:
+        raise UsageError("O comando 'stats' não recebe argumentos.")
+    history = app.data.get("historico", []) if isinstance(app.data.get("historico", []), list) else []
+    favorites = app.data.get("favoritos", []) if isinstance(app.data.get("favoritos", []), list) else []
+    shortcuts = app.data.get("atalhos", {}) if isinstance(app.data.get("atalhos", {}), dict) else {}
+    cache_files = 0
+    cache_bytes = 0
+    try:
+        cache_dir = app.store.cache_dir
+        if cache_dir.exists():
+            for item in cache_dir.rglob("*"):
+                if item.is_file():
+                    cache_files += 1
+                    cache_bytes += item.stat().st_size
+    except OSError:
+        pass
+    top: dict[str, int] = {}
+    for entry in history:
+        if not isinstance(entry, dict):
+            continue
+        title = str(entry.get("titulo", "")).strip()
+        if not title:
+            continue
+        try:
+            frequency = max(1, int(entry.get("frequencia", 1) or 1))
+        except (TypeError, ValueError, OverflowError):
+            frequency = 1
+        top[title] = max(top.get(title, 0), frequency)
+    ranked = sorted(top.items(), key=lambda item: (-item[1], item[0].casefold()))[:3]
+    config = app.config
+    app.ui.section("Estatísticas", "seus dados locais")
+    app.ui.write(f"  artigos lidos    {len(history)}")
+    app.ui.write(f"  favoritos        {len(favorites)}")
+    app.ui.write(f"  atalhos          {len(shortcuts)}")
+    app.ui.write(f"  cache            {cache_files} arquivo(s) · {_format_bytes(cache_bytes)}")
+    app.ui.write(f"  idioma / tema    {config.get('idioma', 'pt')} / {config.get('tema', 'xp')}")
+    if ranked:
+        app.ui.blank()
+        app.ui.write("  " + app.ui.style("MAIS LIDOS", "accent", "bold"))
+        for title, frequency in ranked:
+            app.ui.write(f"    {truncate(title, 44)} — {frequency}x")
+    app.ui.hint("Tudo fica só no seu computador :)")
+    return EXIT_OK
+
+
 def cmd_clear(app: App, tokens: Sequence[str]) -> int:
     if len(tokens) > 1:
         raise UsageError("Uso: limpar [sim]")
@@ -1466,6 +1521,7 @@ _HANDLERS = {
     "desfavoritar": cmd_unfavorite,
     "atalhos": cmd_shortcuts,
     "config": cmd_config,
+    "stats": cmd_stats,
     "limpar": cmd_clear,
     "ajuda": cmd_help,
     "versao": cmd_version,

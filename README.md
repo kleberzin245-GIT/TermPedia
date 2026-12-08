@@ -10,7 +10,7 @@ pixel art colorida — tudo sem sair do terminal.
 [![Python](https://img.shields.io/badge/Python-3.9%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/downloads/)
 [![Versão](https://img.shields.io/badge/Vers%C3%A3o-1.1.0-0891B2?style=for-the-badge)](CHANGELOG.md)
 [![Licença](https://img.shields.io/badge/Licen%C3%A7a-MIT-16A34A?style=for-the-badge)](LICENSE)
-[![Testes](https://img.shields.io/badge/Testes-184%20passando-22C55E?style=for-the-badge)](#desenvolvimento-e-testes)
+[![Testes](https://img.shields.io/badge/Testes-185%20passando-22C55E?style=for-the-badge)](#desenvolvimento-e-testes)
 [![Dependência](https://img.shields.io/badge/Depend%C3%AAncia-Pillow-334155?style=for-the-badge)](https://python-pillow.org/)
 
 [**Instalação**](#instalação) · [**Uso rápido**](#uso-rápido) · [**Busca e idiomas**](#busca-e-idiomas) · [**Comandos**](#comandos) · [**Temas**](#temas-e-aparência) · [**FAQ**](#perguntas-frequentes)
@@ -449,6 +449,7 @@ como fallback. Com `TERMPEDIA_OFFLINE=1`, nenhuma conexão é aberta.
 | `config resumo <tamanho>` | | Define `curto`, `medio` ou `longo` |
 | `config tema <nome>` | | Define `xp` (padrão), `escuro`, `claro`, `mono` ou `neon` |
 | `config animacoes <on\|off>` | | Liga ou desliga o spinner e animações |
+| `stats` | `estatisticas` | Estatísticas dos seus dados locais |
 | `limpar [sim]` | | Apaga histórico e cache (pede confirmação) |
 | `ajuda` | `help`, `h`, `?` | Ajuda |
 | `versao` | `version`, `v` | Versão |
@@ -794,7 +795,7 @@ TERM=dumb python3 -m unittest discover -s tests -v
 python3 -m compileall -q .
 ```
 
-A suíte atual tem **184 testes**. Nenhum usa a rede real: requisições HTTP são
+A suíte atual tem **185 testes**. Nenhum usa a rede real: requisições HTTP são
 substituídas por respostas fixas, imagens são geradas em memória com Pillow e
 a persistência usa diretórios temporários. Os testes cobrem fuzzy search,
 prefixos de idioma, autocomplete, cache/fallback, temas e detecção de cor,
