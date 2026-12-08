@@ -178,6 +178,8 @@ class EntryPointSubprocessTests(unittest.TestCase):
             cwd=ROOT,
             env=self.env,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             capture_output=True,
             timeout=20,
         )
@@ -213,7 +215,9 @@ class EntryPointSubprocessTests(unittest.TestCase):
 
     def test_shortcut_creates_local_data(self) -> None:
         result = self._run(["termpedia.py", "atalhos", "add", "br", "Brasil"])
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(
+            result.returncode, 0, (result.stdout or "") + (result.stderr or "")
+        )
         data_file = Path(self.temp.name) / "data.json"
         self.assertTrue(data_file.exists())
         self.assertIn("br", data_file.read_text(encoding="utf-8"))
@@ -227,6 +231,8 @@ class EntryPointSubprocessTests(unittest.TestCase):
             env=env,
             input="0\n",
             text=True,
+            encoding="utf-8",
+            errors="replace",
             capture_output=True,
             timeout=20,
         )
