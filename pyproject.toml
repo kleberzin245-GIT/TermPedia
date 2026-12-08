@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "termpedia"
+version = "1.0.0"
+description = "A Wikipédia no seu terminal, em pixel art."
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+authors = [{name = "TermPedia contributors"}]
+keywords = ["wikipedia", "terminal", "pixel-art", "cli"]
+dependencies = ["Pillow>=9.0"]
+
+[project.optional-dependencies]
+windows = ["colorama>=0.4.6; platform_system == 'Windows'"]
+
+[project.scripts]
+termpedia = "termpedia_core.cli:main"
+
+[tool.setuptools]
+packages = ["termpedia_core"]
