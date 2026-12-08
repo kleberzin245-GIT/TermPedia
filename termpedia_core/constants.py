@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 
 APP_NAME = "TermPedia"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 TAGLINE = "A Wikipédia no seu terminal, em pixel art."
 DESCRIPTION = TAGLINE
 PROJECT_URL = "https://github.com/kleberzin245-GIT/TermPedia"
@@ -82,6 +82,28 @@ IMAGE_MODE_ALIASES = {
     "nenhuma": "desligada",
 }
 
+RENDER_MODES = ("auto", "blocos", "braille", "ascii")
+RENDER_MODE_LABELS = {
+    "auto": "automático",
+    "blocos": "blocos ▀",
+    "braille": "braille",
+    "ascii": "ASCII",
+}
+RENDER_MODE_ALIASES = {
+    "auto": "auto",
+    "automatico": "auto",
+    "automático": "auto",
+    "blocos": "blocos",
+    "bloco": "blocos",
+    "blocks": "blocos",
+    "meio-bloco": "blocos",
+    "braille": "braille",
+    "pontos": "braille",
+    "ascii": "ascii",
+    "texto": "ascii",
+    "rampa": "ascii",
+}
+
 SUMMARY_SIZES = {"curto": 450, "medio": 1000, "longo": 2200}
 SUMMARY_SIZE_LABELS = {
     "curto": "curto",
@@ -94,7 +116,11 @@ DEFAULT_CONFIG = {
     "tamanho": DEFAULT_PIXEL_WIDTH,
     "cores": DEFAULT_COLORS,
     "imagem": "auto",
+    "render": "auto",
+    "dither": False,
     "resumo": "medio",
+    "tema": "escuro",
+    "animacoes": True,
 }
 
 DEFAULT_SHORTCUTS = {
@@ -108,6 +134,7 @@ COMMANDS = (
     ("buscar <termo>", "pesquisar, search", "Busca e lista resultados"),
     ("aleatorio", "random, sorte", "Abre um artigo aleatório"),
     ("ler [assunto]", "", "Lê o artigo completo, paginado"),
+    ("exportar [md|html] [assunto]", "export", "Exporta o artigo em Markdown ou HTML"),
     ("web [assunto]", "", "Abre o artigo no navegador"),
     ("historico [filtro|número]", "hist", "Lista ou reabre do histórico"),
     ("favoritos [filtro|número]", "fav, favs", "Lista ou abre favoritos"),
@@ -120,6 +147,10 @@ COMMANDS = (
     ("config idioma <código>", "", "Define o idioma"),
     ("config tamanho <16-96>", "", "Define a largura da pixel art"),
     ("config cores <4-64>", "", "Define a paleta"),
+    ("config render <modo>", "", "Define blocos, braille ou ASCII"),
+    ("config dither <on|off>", "", "Liga ou desliga o dithering"),
+    ("config tema <nome>", "", "Define escuro, claro, mono ou neon"),
+    ("config animacoes <on|off>", "", "Liga ou desliga animações"),
     ("limpar [sim]", "", "Apaga histórico e cache"),
     ("ajuda", "help, h, ?", "Mostra a ajuda"),
     ("versao", "version, v", "Mostra a versão"),
@@ -129,6 +160,7 @@ ALIASES = {
     "buscar": ("buscar", "pesquisar", "search"),
     "aleatorio": ("aleatorio", "random", "sorte"),
     "ler": ("ler",),
+    "exportar": ("exportar", "export", "exporta"),
     "web": ("web",),
     "historico": ("historico", "hist"),
     "favoritos": ("favoritos", "fav", "favs"),

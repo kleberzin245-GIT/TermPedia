@@ -8,11 +8,12 @@ Digite um assunto, leia o resumo e veja a imagem principal virar uma pequena
 pixel art colorida — tudo sem sair do terminal.
 
 [![Python](https://img.shields.io/badge/Python-3.9%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/downloads/)
-[![Versão](https://img.shields.io/badge/Vers%C3%A3o-1.0.0-0891B2?style=for-the-badge)](https://github.com/kleberzin245-GIT/TermPedia)
-[![Dependências](https://img.shields.io/badge/Depend%C3%AAncia-Pillow-16A34A?style=for-the-badge)](https://python-pillow.org/)
-[![Plataformas](https://img.shields.io/badge/Linux_%7C_macOS_%7C_Windows-334155?style=for-the-badge)](#compatibilidade-e-limitações)
+[![Versão](https://img.shields.io/badge/Vers%C3%A3o-1.1.0-0891B2?style=for-the-badge)](CHANGELOG.md)
+[![Licença](https://img.shields.io/badge/Licen%C3%A7a-MIT-16A34A?style=for-the-badge)](LICENSE)
+[![Testes](https://img.shields.io/badge/Testes-184%20passando-22C55E?style=for-the-badge)](#desenvolvimento-e-testes)
+[![Dependência](https://img.shields.io/badge/Depend%C3%AAncia-Pillow-334155?style=for-the-badge)](https://python-pillow.org/)
 
-[**Instalação**](#instalação) · [**Uso rápido**](#uso-rápido) · [**Comandos**](#comandos) · [**Atalhos**](#atalhos-padrão) · [**Configuração**](#configuração) · [**FAQ**](#perguntas-frequentes)
+[**Instalação**](#instalação) · [**Uso rápido**](#uso-rápido) · [**Busca e idiomas**](#busca-e-idiomas) · [**Comandos**](#comandos) · [**Temas**](#temas-e-aparência) · [**FAQ**](#perguntas-frequentes)
 
 </div>
 
@@ -21,8 +22,8 @@ pixel art colorida — tudo sem sair do terminal.
 ## Índice
 
 - **Começando:** [O que é](#o-que-é-o-termpedia) · [Destaques](#destaques) · [Prévia](#prévia) · [Instalação](#instalação)
-- **No dia a dia:** [Uso rápido](#uso-rápido) · [Menu interativo](#menu-interativo) · [Comandos](#comandos) · [Atalhos padrão](#atalhos-padrão)
-- **Avançado:** [Configuração](#configuração) · [Dados e privacidade](#dados-e-privacidade) · [Perguntas frequentes](#perguntas-frequentes) · [Estrutura](#estrutura-do-projeto) · [Desenvolvimento e testes](#desenvolvimento-e-testes) · [Limitações](#compatibilidade-e-limitações)
+- **No dia a dia:** [Uso rápido](#uso-rápido) · [Menu interativo](#menu-interativo) · [Busca e idiomas](#busca-e-idiomas) · [Comandos](#comandos) · [Atalhos padrão](#atalhos-padrão)
+- **Avançado:** [Temas e aparência](#temas-e-aparência) · [Configuração](#configuração) · [Dados e privacidade](#dados-e-privacidade) · [Perguntas frequentes](#perguntas-frequentes) · [Estrutura](#estrutura-do-projeto) · [Desenvolvimento e testes](#desenvolvimento-e-testes) · [Limitações](#compatibilidade-e-limitações)
 - **Créditos e licença:** [Créditos](#créditos) · [Licença](#licença)
 
 ---
@@ -50,20 +51,26 @@ atalhos e preferências ficam em um único arquivo local.
 
 | | Recurso | O que faz |
 |:-:|:--|:--|
-| 🎨 | **Pixel art no terminal** | Baixa a imagem do artigo, recorta, reduz, quantiza e desenha com `▀`. |
-| 🌈 | **Cores adaptativas** | Truecolor quando disponível, 256 cores como plano B e ASCII quando não há cor. |
-| 🖼️ | **Layout inteligente** | Imagem à esquerda e resumo à direita em terminais com 100+ colunas; empilhado nos menores. |
-| 🔎 | **Busca com fallback** | Se o título exato não existir, usa a busca da Wikipédia e oferece escolhas. |
-| 🧭 | **Desambiguação** | Termos ambíguos mostram opções em vez de um resumo enganoso. |
-| 📖 | **Leitura completa** | Texto integral paginado, com Enter para avançar e `q` para sair. |
-| 🕘 | **Histórico e favoritos** | Datas relativas, filtros locais e abertura por número. |
-| 🏷️ | **Atalhos** | `sp`, `py`, `ia` e os seus próprios apelidos. |
-| 🔐 | **Dados locais** | Arquivo privado, gravação atômica e nenhuma sincronização. |
+| 🎨 | **Pixel art no terminal** | Recorte central inteligente, realce de cor/contraste, quantização adaptativa e dither opcional. |
+| 🧱 | **Três renderizadores** | Meio bloco `▀` (padrão), braille de alta densidade ou rampa ASCII; `auto` escolhe pela capacidade do terminal. |
+| 🌈 | **Cores adaptativas** | Truecolor, 256, 16 cores ou nenhuma — sempre com degradação segura. |
+| 🖼️ | **Layout inteligente** | Imagem ao lado do resumo em terminais largos; empilhada e centralizada nos estreitos. |
+| 🔎 | **Busca com autocomplete** | Títulos sugeridos enquanto digita, resultados com trecho destacado e “Você quis dizer…?”. |
+| 🌍 | **Idiomas na hora** | `en:cat`, `es:gato` ou `fr:chat` trocam de Wikipédia; langlinks ajudam quando o título não existe. |
+| 🧭 | **Desambiguação** | Termos ambíguos mostram opções com uma linha de descrição. |
+| 📖 | **Leitura completa** | Texto paginado, busca interna com `/termo`, `n`/`N` e artigos relacionados ao final. |
+| 🎨 | **Quatro temas** | `escuro`, `claro`, `mono` e `neon`, com painéis arredondados, tabelas alinhadas e spinner braille. |
+| 🕘 | **Histórico e favoritos** | Datas relativas, filtros locais, frequência de uso e abertura por número. |
+| 🔐 | **Dados locais** | Arquivo privado, gravação atômica e cache de API com validade de 24 h. |
 | 🛡️ | **Terminal seguro** | Texto da rede é sanitizado; URLs de imagem são validadas. |
 
 ---
 
 ## Prévia
+
+<img src="docs/demo.gif" alt="Demonstração do TermPedia no terminal" width="900">
+
+> GIF gerado com `vhs docs/demo.tape`. Abaixo, saídas reais do programa (sem ANSI):
 
 ### Menu principal
 
@@ -77,7 +84,7 @@ $ termpedia
      ██║   ███████╗██║  ██║██║ ╚═╝ ██║██║     ███████╗██████╔╝██║██║  ██║
      ╚═╝   ╚══════╝╚═╝  ╚═╝╚═╝     ╚═╝╚═╝     ╚══════╝╚═════╝ ╚═╝╚═╝  ╚═╝
                 A Wikipédia no seu terminal, em pixel art.
-  TERMPEDIA  ·  v1.0.0
+  TERMPEDIA  ·  v1.1.0
 
   RECENTES                                                                 2 artigos
   ──────────────────────────────────────────────────────────────────────────────────
@@ -134,9 +141,29 @@ $ termpedia config
   tamanho         40 colunas
   cores           24
   imagem          auto
+  render          auto
+  dither          off
   resumo          médio
-    Altere com 'config idioma en', 'config tamanho 48', 'config cores 32',
-    'config imagem ascii' ou 'config resumo longo'.
+  tema            escuro
+  animações       on
+    Altere com 'config idioma en', 'config render braille', 'config tema neon'
+    ou 'config dither on'.
+```
+
+### Busca com autocomplete
+
+```text
+$ termpedia buscar gato
+
+  BUSCA POR "GATO"                                                    4 resultados
+  ──────────────────────────────────────────────────────────────────────────────
+    1  Gato                                              felino doméstico
+       O [gato] é um mamífero carnívoro da família dos felídeos.
+    2  Gato de Schrödinger                               experimento mental
+    3  Gato siamês                                       raça de gato
+    4  Gato doméstico                                    animal de estimação
+
+  ↑/↓ mover · Enter abrir · / filtrar · q voltar
 ```
 
 ---
@@ -176,7 +203,7 @@ Confira se deu certo:
 
 ```bash
 termpedia --version
-# TermPedia 1.0.0
+# TermPedia 1.1.0
 ```
 
 > **Não tem `git`?** Baixe o ZIP pelo botão **Code → Download ZIP** no GitHub,
@@ -251,13 +278,16 @@ python3 -m pip install Pillow
 | Abrir um artigo com várias palavras | `termpedia "Albert Einstein"` |
 | Usar um atalho | `termpedia sp` |
 | Buscar e escolher | `termpedia buscar gato` |
+| Buscar em outro idioma | `termpedia en:cat` ou `termpedia buscar es:gato` |
 | Sortear um artigo | `termpedia aleatorio` |
 | Ler o texto completo | `termpedia ler gato` |
 | Abrir no navegador | `termpedia web gato` |
 | Ver o histórico | `termpedia historico` |
 | Favoritar o último | `termpedia favoritar` |
 | Ver os favoritos | `termpedia favoritos` |
-| Mudar o idioma | `termpedia config idioma en` |
+| Mudar o tema | `termpedia config tema neon` |
+| Trocar o renderizador | `termpedia --render braille gato` |
+| Mudar o idioma padrão | `termpedia config idioma en` |
 | Criar um atalho | `termpedia atalhos add br Brasil` |
 | Ver a ajuda | `termpedia ajuda` |
 
@@ -275,6 +305,15 @@ termpedia py
 
 # Busca explícita
 termpedia buscar "linguagem python"
+
+# Outra Wikipédia, sem mudar a configuração
+termpedia en:cat
+termpedia buscar fr:chat
+
+# Aparência e renderizador
+termpedia --tema neon --render braille gato
+termpedia config render blocos
+termpedia config tema claro
 
 # Texto literal, mesmo que comece com uma opção
 termpedia -- --help
@@ -308,8 +347,78 @@ banner, os artigos recentes, uma linha de status e os comandos rápidos.
 ### Teclas depois de um artigo
 
 ```text
-  [f] favoritar  ·  [l] ler completo  ·  [w] abrir no navegador  ·  [Enter] voltar
+  [f] favoritar  ·  [l] ler completo  ·  [e] exportar  ·  [w] abrir no navegador
+  [1-5] relacionado  ·  [Enter] voltar
 ```
+
+### Navegação nas listas
+
+Em resultados, histórico, favoritos e atalhos, use `↑`/`↓` para mover,
+`Enter` para abrir, `/` para filtrar e `q` para voltar. Sem terminal
+interativo, os mesmos itens podem ser abertos pelo número. O `readline`, quando
+disponível, completa comandos, atalhos e títulos recentes com `Tab`.
+
+---
+
+## Busca e idiomas
+
+### Autocomplete e sugestões
+
+Enquanto você digita em `buscar` ou no menu, o TermPedia tenta sugerir títulos
+da Wikipédia. Se a API não oferecer autocomplete naquele momento, a busca
+normal continua no `Enter`. Quando nada é encontrado, o programa combina o
+“Você quis dizer…?” da Wikipédia com uma busca fuzzy no seu histórico e
+favoritos — sem impedir novas tentativas.
+
+### Outra Wikipédia sem sair do terminal
+
+Prefixe o termo com o código do idioma:
+
+```bash
+termpedia en:cat
+termpedia es:gato
+termpedia buscar fr:chat
+```
+
+Se o artigo não existir no idioma pedido, o TermPedia procura uma ponte via
+langlinks (por exemplo, o artigo em português que aponta para o título em
+inglês) e avisa o que fez. Apenas códigos conhecidos são tratados como prefixo,
+então títulos com `:` continuam funcionando.
+
+### Artigos relacionados e busca no texto
+
+Ao final de um artigo, até cinco links relacionados aparecem com uma linha de
+descrição; digite o número para abrir. Em `ler`, a busca interna destaca todas
+as ocorrências:
+
+```text
+  /gato     procura no texto
+  n         próxima ocorrência
+  N         ocorrência anterior
+  b         volta uma página
+  q         sai da leitura
+```
+
+### Exportar para arquivo ou área de transferência
+
+`exportar` imprime o texto completo limpo — pronto para redirecionar para um
+arquivo, sem banner, cores ou avisos no meio do documento:
+
+```bash
+termpedia exportar gato > gato.md
+termpedia exportar html gato > gato.html
+termpedia exportar gato --copiar   # copia o Markdown (wl-copy, xclip, pbcopy ou clip)
+```
+
+O formato padrão é Markdown; `html` gera uma página completa e escapada. Sem
+assunto, exporta o último artigo visto. Como resumos e textos completos ficam
+no cache de 24 h, a exportação também funciona offline depois da primeira leitura.
+
+### Cache e modo offline
+
+Resumos, buscas e imagens convertidas ficam em `~/.termpedia/cache/`. Respostas
+de API são reutilizadas por 24 horas; se a rede falhar, a última cópia é usada
+como fallback. Com `TERMPEDIA_OFFLINE=1`, nenhuma conexão é aberta.
 
 ---
 
@@ -321,6 +430,7 @@ banner, os artigos recentes, uma linha de status e os comandos rápidos.
 | `buscar <termo>` | `pesquisar`, `search` | Busca e lista resultados para escolher |
 | `aleatorio` | `random`, `sorte` | Artigo aleatório |
 | `ler [assunto]` | | Artigo completo paginado (sem argumento: o último) |
+| `exportar [md\|html] [assunto]` | `export` | Exporta o artigo em Markdown ou HTML (sem argumento: o último) |
 | `web [assunto]` | | Abre o artigo no navegador |
 | `historico [filtro\|número]` | `hist` | Lista ou reabre do histórico |
 | `favoritos [filtro\|número]` | `fav`, `favs` | Lista ou abre favoritos |
@@ -334,7 +444,11 @@ banner, os artigos recentes, uma linha de status e os comandos rápidos.
 | `config tamanho <16-96>` | | Define a largura da pixel art |
 | `config cores <4-64>` | | Define a paleta |
 | `config imagem <modo>` | | Define `auto`, `cores`, `ascii` ou `desligada` |
+| `config render <modo>` | | Define `auto`, `blocos`, `braille` ou `ascii` |
+| `config dither <on\|off>` | | Liga ou desliga o dithering |
 | `config resumo <tamanho>` | | Define `curto`, `medio` ou `longo` |
+| `config tema <nome>` | | Define `escuro`, `claro`, `mono` ou `neon` |
+| `config animacoes <on\|off>` | | Liga ou desliga o spinner e animações |
 | `limpar [sim]` | | Apaga histórico e cache (pede confirmação) |
 | `ajuda` | `help`, `h`, `?` | Ajuda |
 | `versao` | `version`, `v` | Versão |
@@ -352,6 +466,9 @@ banner, os artigos recentes, uma linha de status e os comandos rápidos.
 | `--dither` | Ativa dithering na quantização |
 | `--sem-imagem` | Não mostra imagem |
 | `--ascii` | Mostra a imagem em ASCII |
+| `--tema <nome>` | `escuro`, `claro`, `mono` ou `neon` nesta execução |
+| `--render <modo>` | `auto`, `blocos`, `braille` ou `ascii` |
+| `--sem-animacoes` | Desliga o spinner nesta execução |
 | `--` | Trata todo o restante como assunto literal |
 
 Exemplos:
@@ -360,6 +477,7 @@ Exemplos:
 termpedia --lang en --tamanho 48 gato
 termpedia --cores 8 --dither Brasil
 termpedia --ascii "Albert Einstein"
+termpedia --tema neon --render braille gato
 termpedia -- --help
 ```
 
@@ -387,6 +505,57 @@ letra ou número. Nomes de comandos são reservados.
 
 ---
 
+## Temas e aparência
+
+### Quatro temas, uma identidade
+
+| Tema | Quando usar |
+|:--|:--|
+| `escuro` | Padrão; contraste confortável em terminais escuros |
+| `claro` | Fundos claros ou papel eletrônico |
+| `mono` | Sem cor, apenas intensidade e bordas |
+| `neon` | Destaques vibrantes para gravações e demonstrações |
+
+```bash
+termpedia config tema neon
+termpedia --tema claro gato
+termpedia config tema mono
+```
+
+O tema é salvo em `data.json` e vale para menus, painéis, tabelas, destaques,
+rodapés e banners. A detecção de cor escolhe **truecolor**, **256**, **16** ou
+**nenhuma**; `NO_COLOR`, `TERM=dumb` e saída em pipe desativam cor e animação
+sem quebrar o layout.
+
+### Renderizadores da pixel art
+
+| Modo | Como desenha | Melhor para |
+|:--|:--|:--|
+| `blocos` | Meio bloco `▀` com cor por célula | Uso geral e máxima fidelidade de cor |
+| `braille` | Pontos Unicode 2×4 por célula | Mais detalhe vertical em imagens pequenas |
+| `ascii` | Rampa ` .:-=+*#%@` | Terminais sem cor ou log/pipe |
+| `auto` | Blocos com cor; ASCII sem cor | Padrão seguro |
+
+A conversão compara reduções **BOX** e **LANCZOS**, compensa luminosidade,
+realça saturação/contraste e escolhe a quantização conforme a paleta pedida.
+`--dither` suaviza gradientes ao custo de um pouco de ruído.
+
+```bash
+termpedia --render braille gato
+termpedia --render ascii --tamanho 56 gato
+termpedia config render blocos
+termpedia config dither on
+```
+
+### Layout e movimento
+
+Em terminais com 100+ colunas, a imagem fica à esquerda e o resumo à direita;
+nos estreitos, a arte é empilhada e centralizada. A moldura do artigo mostra
+título, descrição, fonte e um rodapé contextual. O spinner braille aparece
+apenas em terminal interativo com animações ligadas — nunca em pipe.
+
+---
+
 ## Configuração
 
 As preferências ficam em `~/.termpedia/data.json`.
@@ -397,14 +566,22 @@ As preferências ficam em `~/.termpedia/data.json`.
 | `tamanho` | `40` | 16 a 96 colunas de pixel art |
 | `cores` | `24` | 4 a 64 cores |
 | `imagem` | `auto` | `auto`, `cores`, `ascii`, `desligada` |
+| `render` | `auto` | `auto`, `blocos`, `braille`, `ascii` |
+| `dither` | `off` | `on` ou `off` |
 | `resumo` | `medio` | `curto`, `medio`, `longo` |
+| `tema` | `escuro` | `escuro`, `claro`, `mono`, `neon` |
+| `animacoes` | `on` | `on` ou `off` |
 
 ```bash
 termpedia config idioma en
 termpedia config tamanho 48
 termpedia config cores 32
 termpedia config imagem ascii
+termpedia config render braille
+termpedia config dither on
 termpedia config resumo longo
+termpedia config tema neon
+termpedia config animacoes off
 ```
 
 Sem argumentos, `config` abre um pequeno menu interativo. Em pipe, mostra os
@@ -428,6 +605,9 @@ valores atuais e instruções.
   `TERMPEDIA_DATA_DIR=/caminho`.
 - O único arquivo de dados é `data.json`; as imagens convertidas ficam em
   `~/.termpedia/cache/` (máximo de 50 arquivos, os mais antigos são removidos).
+- Respostas de resumo, busca e relacionados também são guardadas em
+  `~/.termpedia/cache/api/` por 24 horas (até 200 arquivos e 2 MB). Uma cópia
+  vencida ainda serve de fallback quando a rede falha.
 - A gravação é atômica: um arquivo temporário é escrito e trocado com
   `os.replace`. Em POSIX, as permissões são `0600`.
 - Se o JSON estiver corrompido, o original é preservado como
@@ -512,6 +692,37 @@ continua apenas com o texto. Você também pode desligar a arte com
 </details>
 
 <details>
+<summary><strong>Como leio um artigo em inglês ou espanhol?</strong></summary>
+
+Use o prefixo de idioma antes do termo: `termpedia en:cat`,
+`termpedia es:gato` ou `termpedia buscar fr:chat`. O prefixo só é reconhecido
+para códigos conhecidos, então títulos que contêm `:` continuam funcionando.
+Se o verbete não existir no idioma pedido, o TermPedia tenta uma ponte via
+langlinks e avisa o resultado.
+
+</details>
+
+<details>
+<summary><strong>Qual a diferença entre blocos, braille e ASCII?</strong></summary>
+
+`blocos` usa meio bloco `▀` e é o padrão colorido. `braille` usa pontos 2×4
+por célula e mostra mais detalhe vertical em imagens pequenas. `ascii` usa
+apenas uma rampa de caracteres e funciona em qualquer terminal. Com `--render
+auto`, o programa escolhe blocos quando há cor e ASCII quando não há.
+
+</details>
+
+<details>
+<summary><strong>O que são os artigos relacionados e a busca no texto?</strong></summary>
+
+Depois do resumo, até cinco links da Wikipédia aparecem com uma descrição
+curta; digite o número para abrir. Dentro de `termpedia ler`, use `/termo`
+para localizar uma palavra, `n`/`N` para navegar entre ocorrências, `b` para
+voltar uma página e `q` para sair.
+
+</details>
+
+<details>
 <summary><strong>Como atualizo ou desinstalo?</strong></summary>
 
 Para atualizar:
@@ -540,22 +751,29 @@ Seus dados continuam em `~/.termpedia` até você apagá-los.
 TermPedia/
 ├── assets/
 │   └── banner.svg            # banner do README
+├── docs/
+│   ├── demo.tape             # roteiro de demonstração (VHS)
+│   └── github-metadata.md    # descrição e topics sugeridos
 ├── termpedia.py              # entrada executável
 ├── termpedia_core/
 │   ├── __init__.py           # metadados e versão
 │   ├── __main__.py           # python -m termpedia_core
+│   ├── api.py                # cliente da Wikipédia, cache e sugestões
 │   ├── app.py                # contexto compartilhado
-│   ├── api.py                # cliente da Wikipédia
-│   ├── pixel.py              # download, conversão e renderização
 │   ├── cli.py                # opções, códigos de saída e erros
-│   ├── commands.py           # comandos e roteamento
+│   ├── commands.py           # comandos, idiomas e relacionados
 │   ├── constants.py          # padrões, atalhos, aliases e idiomas
 │   ├── data.py               # persistência, validação, datas e cache
-│   ├── menu.py               # menu interativo
+│   ├── interactive.py        # navegação, teclas e readline
+│   ├── menu.py               # menu interativo e ações pós-artigo
+│   ├── pixel.py              # download, conversão e renderizadores
 │   ├── settings.py           # validação das preferências
-│   └── ui.py                 # cores, banner, layout e paginação
+│   ├── smart_search.py       # fuzzy search local
+│   ├── ui.py                 # fachada de layout, artigo e paginação
+│   └── visual.py             # temas, banner, painéis, tabelas e spinner
 ├── tests/                    # unittest, sem rede real
 ├── pyproject.toml
+├── CHANGELOG.md
 ├── LICENSE                   # MIT
 ├── .gitignore
 ├── AGENTS.md
@@ -574,9 +792,12 @@ TERM=dumb python3 -m unittest discover -s tests -v
 python3 -m compileall -q .
 ```
 
-Os testes não usam a rede real. Requisições HTTP são substituídas por respostas
-fixas, imagens são geradas em memória com Pillow e a persistência usa diretórios
-temporários.
+A suíte atual tem **184 testes**. Nenhum usa a rede real: requisições HTTP são
+substituídas por respostas fixas, imagens são geradas em memória com Pillow e
+a persistência usa diretórios temporários. Os testes cobrem fuzzy search,
+prefixos de idioma, autocomplete, cache/fallback, temas e detecção de cor,
+painéis/tabelas com caracteres largos, renderizadores, desambiguação,
+relacionados, busca dentro do artigo e migração de dados.
 
 ### Testar sem internet
 
@@ -641,10 +862,15 @@ python3 -m termpedia_core --version
 
 - **Linux** é o ambiente principal testado. macOS e Windows usam a mesma
   biblioteca padrão e devem funcionar; o Windows Terminal moderno suporta ANSI.
-- **Truecolor** é usado quando `COLORTERM` contém `truecolor` ou `24bit`.
-  Caso contrário, o programa tenta 256 cores. Sem cor, a arte vira ASCII.
+- **Truecolor** é usado quando `COLORTERM` contém `truecolor` ou `24bit`;
+  depois vêm 256 e 16 cores. Sem cor, `auto` usa ASCII e o restante da interface
+  vira mono. O renderizador pode ser forçado com `--render`.
+- **Braille** depende de uma fonte com glifos Unicode 2×4. Se o terminal não
+  exibir esses pontos, use `--render blocos` ou `--ascii`.
 - **Imagens pequenas perdem detalhe.** Uma foto com muitos elementos pode
   ficar abstrata em 40 colunas. Aumente com `--tamanho 64` ou teste `--dither`.
+- **Cache de API** acelera buscas repetidas por 24 horas. Se você precisa de
+  dados recém-atualizados, use `termpedia limpar sim` ou aguarde a expiração.
 - **Imagens SVG** podem não ser abertas pelo Pillow; nesse caso o artigo segue
   apenas com texto, sem erro.
 - **Artigos sem imagem** mostram um aviso discreto e continuam normalmente.

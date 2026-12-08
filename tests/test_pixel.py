@@ -100,7 +100,7 @@ class ConversionTests(unittest.TestCase):
         buffer = io.BytesIO()
         wide.save(buffer, "PNG")
         converted = convert_image(buffer.getvalue(), width=40, colors=16)
-        self.assertEqual(converted.size, (40, 40))
+        self.assertEqual(converted.size, (40, 20))
 
     def test_normal_ratio_preserved(self) -> None:
         normal = Image.new("RGB", (200, 100), (100, 100, 100))
@@ -170,6 +170,28 @@ class RenderTests(unittest.TestCase):
         self.assertEqual(line[0], " ")
         self.assertEqual(line[-1], "@")
 
+    def test_16_color_sequences(self) -> None:
+        lines = render_pixel_art(self._image(), "16", render_mode="blocos")
+        self.assertTrue(lines)
+        self.assertIn("\x1b[", lines[0])
+        self.assertNotIn("38;2;", lines[0])
+        self.assertNotIn("38;5;", lines[0])
+        self.assertTrue(lines[0].endswith("\x1b[0m"))
+
+    def test_braille_is_compact_and_colored_per_cell(self) -> None:
+        image = Image.new("RGB", (8, 8), (220, 20, 20))
+        lines = render_pixel_art(image, "truecolor", render_mode="braille")
+        self.assertEqual(len(lines), 4)
+        self.assertEqual(display_width(lines[0]), 8)
+        self.assertIn("\x1b[38;2;220;20;20m", lines[0])
+        self.assertIn("⣿", lines[0])
+        mono = render_pixel_art(image, "none", render_mode="braille")
+        self.assertNotIn("\x1b", "".join(mono))
+
+    def test_explicit_ascii_render_mode_wins_over_color(self) -> None:
+        lines = render_pixel_art(self._image(), "truecolor", render_mode="ascii")
+        self.assertNotIn("\x1b", "".join(lines))
+
     def test_xterm_conversion_bounds(self) -> None:
         self.assertEqual(rgb_to_xterm256(0, 0, 0), 16)
         self.assertEqual(rgb_to_xterm256(255, 255, 255), 231)
@@ -198,7 +220,7 @@ class DownloadTests(unittest.TestCase):
         data = download_image("https://upload.wikimedia.org/gato.png", opener=opener)
         self.assertTrue(data.startswith(b"\x89PNG"))
         self.assertTrue(response.closed)
-        self.assertIn("TermPedia/1.0", opener.calls[0][0].get_header("User-agent"))
+        self.assertIn("TermPedia/1.1", opener.calls[0][0].get_header("User-agent"))
 
     def test_rejects_non_image_content_type(self) -> None:
         response = FakeResponse(

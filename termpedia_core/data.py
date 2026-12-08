@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import tempfile
+import time
 import unicodedata
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -28,6 +29,10 @@ from .constants import (
     RESERVED_NAMES,
 )
 from .settings import default_config, sanitize_config, validate_language
+
+API_CACHE_TTL = 24 * 60 * 60
+API_CACHE_LIMIT = 200
+API_CACHE_MAX_BYTES = 2 * 1024 * 1024
 
 _OSC_RE = re.compile(r"\x1b\][^\x07]*(?:\x07|\x1b\\)", re.DOTALL)
 _CSI_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
@@ -245,7 +250,7 @@ def format_relative_date(value: Any, now: Optional[datetime] = None) -> str:
     return f"{moment:%d/%m/%Y}"
 
 
-def _clean_entry(raw: Any) -> Optional[dict[str, str]]:
+def _clean_entry(raw: Any) -> Optional[dict[str, Any]]:
     if not isinstance(raw, Mapping):
         return None
     title = sanitize_text(raw.get("titulo"), single_line=True)
@@ -259,12 +264,17 @@ def _clean_entry(raw: Any) -> Optional[dict[str, str]]:
     url = sanitize_text(raw.get("url"), single_line=True).strip()
     if not is_wikipedia_article_url(url):
         url = ""
+    try:
+        frequency = max(1, int(raw.get("frequencia", 1)))
+    except (TypeError, ValueError, OverflowError):
+        frequency = 1
     entry = {
         "titulo": title,
         "descricao": description,
         "url": url,
         "idioma": lang,
         "visto_em": sanitize_text(raw.get("visto_em"), single_line=True),
+        "frequencia": frequency,
     }
     saved_at = sanitize_text(raw.get("favoritado_em"), single_line=True)
     if saved_at:
@@ -272,10 +282,10 @@ def _clean_entry(raw: Any) -> Optional[dict[str, str]]:
     return entry
 
 
-def _sanitize_entries(raw: Any, limit: int) -> list[dict[str, str]]:
+def _sanitize_entries(raw: Any, limit: int) -> list[dict[str, Any]]:
     if not isinstance(raw, list):
         return []
-    entries: list[dict[str, str]] = []
+    entries: list[dict[str, Any]] = []
     for item in raw:
         entry = _clean_entry(item)
         if entry is not None:
@@ -283,8 +293,8 @@ def _sanitize_entries(raw: Any, limit: int) -> list[dict[str, str]]:
     return entries[:limit]
 
 
-def _entry_key(entry: Mapping[str, str]) -> tuple[str, str]:
-    return (fold(entry.get("titulo", "")), entry.get("idioma", DEFAULT_LANG))
+def _entry_key(entry: Mapping[str, Any]) -> tuple[str, str]:
+    return (fold(entry.get("titulo", "")), str(entry.get("idioma", DEFAULT_LANG)))
 
 
 def _sanitize_shortcuts(raw: Any) -> dict[str, str]:
@@ -324,19 +334,25 @@ def article_entry(
     lang: str,
     *,
     now: Optional[datetime] = None,
-) -> dict[str, str]:
+    frequency: int = 1,
+) -> dict[str, Any]:
     """Monta uma entrada sanitizada para histórico ou favoritos."""
     safe_title = sanitize_title(title)
     safe_lang = validate_language(lang)
     safe_url = sanitize_text(url, single_line=True).strip()
     if not is_wikipedia_article_url(safe_url):
         safe_url = ""
+    try:
+        saved_frequency = max(1, int(frequency))
+    except (TypeError, ValueError, OverflowError):
+        saved_frequency = 1
     return {
         "titulo": safe_title,
         "descricao": sanitize_text(description, single_line=True, limit=500),
         "url": safe_url,
         "idioma": safe_lang,
         "visto_em": _now_iso(now),
+        "frequencia": saved_frequency,
     }
 
 
@@ -345,18 +361,29 @@ def add_history(
     entry: Mapping[str, Any],
     *,
     now: Optional[datetime] = None,
-) -> dict[str, str]:
-    """Adiciona ao histórico, removendo duplicata consecutiva."""
+) -> dict[str, Any]:
+    """Adiciona ao histórico, movendo duplicatas para o topo e somando uso."""
     cleaned = _clean_entry(entry)
     if cleaned is None:
         raise ValidationError("Artigo inválido para o histórico.")
-    cleaned["visto_em"] = _now_iso(now)
+    previous = 0
     history = data.setdefault("historico", [])
-    if history and _entry_key(history[0]) == _entry_key(cleaned):
-        history[0] = cleaned
-    else:
-        history.insert(0, cleaned)
-    del history[MAX_HISTORY:]
+    key = _entry_key(cleaned)
+    remaining: list[dict[str, Any]] = []
+    for item in history:
+        if not isinstance(item, dict):
+            continue
+        if _entry_key(item) == key:
+            try:
+                previous = max(previous, int(item.get("frequencia", 1)))
+            except (TypeError, ValueError, OverflowError):
+                previous = max(previous, 1)
+            continue
+        remaining.append(item)
+    cleaned["visto_em"] = _now_iso(now)
+    cleaned["frequencia"] = previous + 1
+    remaining.insert(0, cleaned)
+    data["historico"] = remaining[:MAX_HISTORY]
     return cleaned
 
 
@@ -365,7 +392,7 @@ def add_favorite(
     entry: Mapping[str, Any],
     *,
     now: Optional[datetime] = None,
-) -> dict[str, str]:
+) -> dict[str, Any]:
     """Adiciona ou atualiza um favorito, sem duplicatas."""
     cleaned = _clean_entry(entry)
     if cleaned is None:
@@ -373,13 +400,25 @@ def add_favorite(
     cleaned["favoritado_em"] = _now_iso(now)
     favorites = data.setdefault("favoritos", [])
     key = _entry_key(cleaned)
-    favorites[:] = [item for item in favorites if _entry_key(item) != key]
+    previous = 1
+    for item in favorites:
+        if isinstance(item, dict) and _entry_key(item) == key:
+            try:
+                previous = max(previous, int(item.get("frequencia", 1)))
+            except (TypeError, ValueError, OverflowError):
+                previous = max(previous, 1)
+    favorites[:] = [
+        item
+        for item in favorites
+        if not isinstance(item, dict) or _entry_key(item) != key
+    ]
+    cleaned["frequencia"] = max(previous, int(cleaned.get("frequencia", 1)))
     favorites.insert(0, cleaned)
     del favorites[MAX_FAVORITES:]
     return cleaned
 
 
-def remove_favorite(data: dict[str, Any], index: int) -> Optional[dict[str, str]]:
+def remove_favorite(data: dict[str, Any], index: int) -> Optional[dict[str, Any]]:
     """Remove um favorito pelo índice exibido (base zero)."""
     favorites = data.setdefault("favoritos", [])
     if not 0 <= index < len(favorites):
@@ -569,6 +608,76 @@ def image_cache_path(
     material = f"{url}|{int(width)}|{int(colors)}|{int(bool(dither))}"
     digest = hashlib.sha256(material.encode("utf-8")).hexdigest()[:24]
     return Path(cache_dir) / f"{digest}.png"
+
+
+def api_cache_dir(cache_dir: Path) -> Path:
+    """Subpasta do cache para respostas JSON da Wikipédia."""
+    return Path(cache_dir) / "api"
+
+
+def api_cache_path(cache_dir: Path, url: str) -> Path:
+    """Arquivo de cache estável para uma URL de API."""
+    digest = hashlib.sha256(url.encode("utf-8")).hexdigest()[:24]
+    return api_cache_dir(cache_dir) / f"{digest}.json"
+
+
+def read_api_cache(
+    cache_dir: Path,
+    url: str,
+    *,
+    ttl: int = API_CACHE_TTL,
+    now: Optional[float] = None,
+) -> Optional[tuple[Any, bool]]:
+    """Lê uma resposta em cache; devolve (payload, está_fresca)."""
+    path = api_cache_path(cache_dir, url)
+    try:
+        if not path.exists():
+            return None
+        moment = time.time() if now is None else now
+        fresh = (moment - path.stat().st_mtime) <= max(0, ttl)
+        raw = path.read_text(encoding="utf-8")
+        return json.loads(raw), fresh
+    except (OSError, ValueError, UnicodeError, RecursionError):
+        try:
+            path.unlink()
+        except OSError:
+            pass
+        return None
+
+
+def write_api_cache(cache_dir: Path, url: str, payload: Any) -> None:
+    """Grava uma resposta JSON de forma atômica, com limite de tamanho."""
+    directory = api_cache_dir(cache_dir)
+    try:
+        encoded = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        if len(encoded) > API_CACHE_MAX_BYTES:
+            return
+        directory.mkdir(parents=True, exist_ok=True)
+        if os.name == "posix":
+            try:
+                os.chmod(directory, 0o700)
+            except OSError:
+                pass
+        fd, temporary = tempfile.mkstemp(
+            prefix=".termpedia-api-", suffix=".json", dir=str(directory)
+        )
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(encoded)
+                handle.flush()
+                os.fsync(handle.fileno())
+            if os.name == "posix":
+                os.chmod(temporary, 0o600)
+            os.replace(temporary, api_cache_path(cache_dir, url))
+        finally:
+            if os.path.exists(temporary):
+                try:
+                    os.unlink(temporary)
+                except OSError:
+                    pass
+        prune_cache(directory, API_CACHE_LIMIT)
+    except OSError:
+        return
 
 
 def prune_cache(directory: Path, limit: int = CACHE_LIMIT) -> int:

@@ -69,8 +69,11 @@ def _resampling(name: str) -> Any:
     return getattr(resampling, name)
 
 
-def _quantize_method() -> Any:
+def _quantize_method(colors: int = DEFAULT_COLORS) -> Any:
+    """Escolhe o método de quantização conforme a paleta pedida."""
     quantize = getattr(Image, "Quantize", Image)
+    if int(colors) >= 48:
+        return getattr(quantize, "FASTOCTREE", getattr(quantize, "MEDIANCUT"))
     return getattr(quantize, "MEDIANCUT")
 
 
@@ -145,8 +148,8 @@ def download_image(
     return b"".join(chunks)
 
 
-def _mean_luminance(rgba: Any) -> float:
-    sample = rgba.copy()
+def _mean_luminance(image: Any) -> float:
+    sample = image.convert("RGBA") if image.mode != "RGBA" else image.copy()
     sample.thumbnail((64, 64), _resampling("BOX"))
     raw = sample.tobytes()
     total = 0.0
@@ -161,6 +164,43 @@ def _mean_luminance(rgba: Any) -> float:
     if weight <= 0:
         return 0.0
     return total / weight
+
+
+def _local_contrast(image: Any) -> float:
+    """Contraste local médio, usado para comparar reamostragens."""
+    sample = image.convert("L").copy()
+    sample.thumbnail((64, 64), _resampling("BOX"))
+    raw = sample.tobytes()
+    width = sample.width
+    total = 0
+    count = 0
+    for y in range(sample.height):
+        row = y * width
+        for x in range(width):
+            index = row + x
+            if x + 1 < width:
+                total += abs(raw[index] - raw[index + 1])
+                count += 1
+            if y + 1 < sample.height:
+                total += abs(raw[index] - raw[index + width])
+                count += 1
+    return total / count if count else 0.0
+
+
+def _resize_best(rgb: Any, size: tuple[int, int]) -> Any:
+    """Compara BOX e LANCZOS e escolhe o resultado visualmente melhor."""
+    source_luminance = _mean_luminance(rgb)
+    best_image = None
+    best_score = float("-inf")
+    for name in ("BOX", "LANCZOS"):
+        candidate = rgb.resize(size, _resampling(name))
+        candidate = ImageEnhance.Color(candidate).enhance(SATURATION_FACTOR)
+        candidate = ImageEnhance.Contrast(candidate).enhance(CONTRAST_FACTOR)
+        average_error = abs(_mean_luminance(candidate) - source_luminance)
+        score = _local_contrast(candidate) - average_error * 3.0
+        if score > best_score:
+            best_image, best_score = candidate, score
+    return best_image
 
 
 def _neutral_background(rgba: Any) -> tuple[int, int, int]:
@@ -211,21 +251,27 @@ def convert_image(
         raise PixelError("A imagem não tem dimensões válidas.")
     rgb = _composite(rgba)
 
+    # Recorte central inteligente: limita a proporção a 2:1 e, em retratos,
+    # preserva um pouco mais o topo, onde costumam ficar rostos e logotipos.
     width_px, height_px = rgb.size
-    if max(width_px, height_px) > 2 * min(width_px, height_px):
-        side = min(width_px, height_px)
-        left = (width_px - side) // 2
-        top = (height_px - side) // 2
-        rgb = rgb.crop((left, top, left + side, top + side))
+    if width_px > height_px * 2:
+        new_width = max(1, round(height_px * 2))
+        left = (width_px - new_width) // 2
+        rgb = rgb.crop((left, 0, left + new_width, height_px))
+    elif height_px > width_px * 2:
+        new_height = max(1, round(width_px * 2))
+        top = int((height_px - new_height) * 0.35)
+        rgb = rgb.crop((0, top, width_px, top + new_height))
 
     target_width, target_height = _target_size(rgb.width, rgb.height, target_width)
-    rgb = rgb.resize((target_width, target_height), _resampling("LANCZOS"))
-    rgb = ImageEnhance.Color(rgb).enhance(SATURATION_FACTOR)
-    rgb = ImageEnhance.Contrast(rgb).enhance(CONTRAST_FACTOR)
+    rgb = _resize_best(rgb, (target_width, target_height))
+    found = rgb.getcolors(maxcolors=target_colors + 1)
+    if found is not None and len(found) <= target_colors:
+        return rgb.copy()
     try:
         quantized = rgb.quantize(
             colors=target_colors,
-            method=_quantize_method(),
+            method=_quantize_method(target_colors),
             dither=_dither_method(dither),
         )
     except (ValueError, OSError) as exc:
@@ -400,11 +446,151 @@ def render_ascii(image: Any) -> list[str]:
     return lines
 
 
-def render_pixel_art(image: Any, color_mode: str = "none") -> list[str]:
-    """Escolhe o renderizador conforme a capacidade de cor."""
+_ANSI16 = (
+    ((0, 0, 0), "30", "40"),
+    ((205, 49, 49), "31", "41"),
+    ((13, 188, 121), "32", "42"),
+    ((229, 229, 16), "33", "43"),
+    ((36, 114, 200), "34", "44"),
+    ((188, 63, 188), "35", "45"),
+    ((17, 168, 205), "36", "46"),
+    ((229, 229, 229), "37", "47"),
+    ((102, 102, 102), "90", "100"),
+    ((241, 76, 76), "91", "101"),
+    ((35, 209, 139), "92", "102"),
+    ((245, 245, 67), "93", "103"),
+    ((59, 142, 234), "94", "104"),
+    ((214, 112, 214), "95", "105"),
+    ((41, 184, 219), "96", "106"),
+    ((255, 255, 255), "97", "107"),
+)
+
+
+def _nearest_ansi16(color: tuple[int, int, int]) -> tuple[str, str]:
+    _, code, background = min(
+        _ANSI16,
+        key=lambda item: (
+            (item[0][0] - color[0]) ** 2
+            + (item[0][1] - color[1]) ** 2
+            + (item[0][2] - color[2]) ** 2
+        ),
+    )
+    return code, background
+
+
+def render_16(image: Any) -> list[str]:
+    """Renderiza com meio bloco usando as 16 cores ANSI básicas."""
+    lines: list[str] = []
+    for y in range(0, image.height, 2):
+        parts: list[str] = []
+        for x in range(image.width):
+            top = _pixel(image, x, y)
+            bottom = _pixel(image, x, y + 1) if y + 1 < image.height else top
+            fg, _ = _nearest_ansi16(top)
+            _, bg = _nearest_ansi16(bottom)
+            parts.append(f"\x1b[{fg}m\x1b[{bg}m▀")
+        lines.append("".join(parts) + "\x1b[0m")
+    return lines
+
+
+_BRAILLE_BITS = (
+    (0, 0, 0x01),
+    (0, 1, 0x02),
+    (0, 2, 0x04),
+    (0, 3, 0x40),
+    (1, 0, 0x08),
+    (1, 1, 0x10),
+    (1, 2, 0x20),
+    (1, 3, 0x80),
+)
+
+
+def _color_sequence(color: tuple[int, int, int], mode: str) -> str:
+    if mode == "truecolor":
+        return f"\x1b[38;2;{color[0]};{color[1]};{color[2]}m"
+    if mode == "16":
+        code, _ = _nearest_ansi16(color)
+        return f"\x1b[{code}m"
+    return f"\x1b[38;5;{rgb_to_xterm256(*color)}m"
+
+
+def render_braille(image: Any, color_mode: str = "none") -> list[str]:
+    """Braille 2x4 por célula, com cor opcional por célula.
+
+    A imagem é ampliada para manter a mesma largura do modo de blocos,
+    ganhando resolução vertical efetiva.
+    """
+    sample = image.resize(
+        (max(1, image.width * 2), max(1, image.height * 2)),
+        _resampling("LANCZOS"),
+    )
+    mode = color_mode.strip().casefold()
+    if mode in {"ansi256"}:
+        mode = "256"
+    if mode not in {"truecolor", "256", "16"}:
+        mode = "none"
+    values = [
+        _luminance(*_pixel(sample, x, y))
+        for y in range(sample.height)
+        for x in range(sample.width)
+    ]
+    threshold = sum(values) / len(values) if values else 128.0
+    threshold = max(32.0, min(224.0, threshold))
+    lines: list[str] = []
+    for y in range(0, sample.height, 4):
+        parts: list[str] = []
+        for x in range(0, sample.width, 2):
+            bits = 0
+            colored: list[tuple[int, int, int]] = []
+            for dx, dy, bit in _BRAILLE_BITS:
+                px, py = x + dx, y + dy
+                if px >= sample.width or py >= sample.height:
+                    continue
+                color = _pixel(sample, px, py)
+                if _luminance(*color) >= threshold:
+                    bits |= bit
+                    colored.append(color)
+            if bits == 0:
+                parts.append(" ")
+                continue
+            char = chr(0x2800 + bits)
+            if mode == "none" or not colored:
+                parts.append(char)
+                continue
+            average = (
+                sum(item[0] for item in colored) // len(colored),
+                sum(item[1] for item in colored) // len(colored),
+                sum(item[2] for item in colored) // len(colored),
+            )
+            parts.append(_color_sequence(average, mode) + char)
+        lines.append("".join(parts) + ("\x1b[0m" if mode != "none" else ""))
+    return lines
+
+
+def render_blocos(image: Any, color_mode: str = "none") -> list[str]:
+    """Meio bloco ``▀`` com truecolor, 256, 16 cores ou rampa ASCII."""
     mode = color_mode.strip().casefold()
     if mode == "truecolor":
         return render_truecolor(image)
     if mode in {"256", "ansi256"}:
         return render_256(image)
+    if mode == "16":
+        return render_16(image)
     return render_ascii(image)
+
+
+def render_pixel_art(
+    image: Any, color_mode: str = "none", render_mode: str = "auto"
+) -> list[str]:
+    """Escolhe o renderizador conforme cor e preferência do usuário."""
+    mode = color_mode.strip().casefold()
+    style = render_mode.strip().casefold()
+    if style not in {"auto", "blocos", "braille", "ascii"}:
+        style = "auto"
+    if style == "auto":
+        style = "ascii" if mode == "none" else "blocos"
+    if style == "ascii":
+        return render_ascii(image)
+    if style == "braille":
+        return render_braille(image, mode)
+    return render_blocos(image, mode)

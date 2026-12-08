@@ -11,6 +11,7 @@ from .data import DataStore, article_entry, last_viewed
 from .settings import (
     current_language,
     normalize_image_mode,
+    normalize_render_mode,
     sanitize_config,
     summary_chars,
     validate_colors,
@@ -36,11 +37,14 @@ class App:
     width_override: Optional[int] = None
     colors_override: Optional[int] = None
     image_mode_override: Optional[str] = None
+    render_mode_override: Optional[str] = None
     dither: bool = False
     last_article: Optional["Article"] = None
     article_displayed: bool = False
     pillow_warned: bool = False
+    in_menu: bool = False
     pending_results: list[Any] = field(default_factory=list)
+    related: list[Any] = field(default_factory=list)
 
     @property
     def config(self) -> dict[str, Any]:
@@ -76,6 +80,15 @@ class App:
             return self.image_mode_override
         try:
             return normalize_image_mode(self.config.get("imagem"))
+        except ValueError:
+            return "auto"
+
+    @property
+    def render_mode(self) -> str:
+        if self.render_mode_override:
+            return self.render_mode_override
+        try:
+            return normalize_render_mode(self.config.get("render"))
         except ValueError:
             return "auto"
 

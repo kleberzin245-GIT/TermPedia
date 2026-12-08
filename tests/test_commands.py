@@ -40,12 +40,18 @@ def make_article(
     )
 
 
-def make_result(title: str, description: str = "resultado", lang: str = "pt") -> SearchResult:
+def make_result(
+    title: str,
+    description: str = "resultado",
+    lang: str = "pt",
+    snippet: str = "",
+) -> SearchResult:
     return SearchResult(
         title=title,
         description=description,
         url=f"https://{lang}.wikipedia.org/wiki/{title.replace(' ', '_')}",
         lang=lang,
+        snippet=snippet,
     )
 
 
@@ -202,6 +208,144 @@ class ArticleResolutionTests(CommandTestCase):
         app = self.app()
         self.assertEqual(dispatch(app, ["buscar", "xyz"]), EXIT_ERROR)
 
+    def test_search_merges_autocomplete_and_highlights_snippet(self) -> None:
+        self.api.autocomplete_results = [make_result("Gato de Schrödinger")]
+        self.api.results = [
+            make_result("Gato", snippet="O <b>gato</b> é um felino.")
+        ]
+        app = self.app()
+        code = dispatch(app, ["buscar", "gato"])
+        self.assertEqual(code, EXIT_OK)
+        rendered = self.text()
+        self.assertIn("Gato de Schrödinger", rendered)
+        self.assertIn("[gato]", rendered)
+        self.assertIn(("autocomplete", "gato"), self.api.calls)
+
+    def test_search_snippet_equal_to_title_is_not_repeated(self) -> None:
+        self.api.results = [make_result("Gato", snippet="Gato")]
+        app = self.app()
+        code = dispatch(app, ["buscar", "gato"])
+        self.assertEqual(code, EXIT_OK)
+        self.assertNotIn("[Gato]", self.text())
+
+    def test_search_description_equal_to_title_is_not_repeated(self) -> None:
+        self.api.results = [
+            make_result("Gato", description="Gato", snippet="Um felino doméstico.")
+        ]
+        app = self.app()
+        code = dispatch(app, ["buscar", "gato"])
+        self.assertEqual(code, EXIT_OK)
+        self.assertEqual(self.text().count("Gato"), 1)
+
+    def test_autocomplete_result_is_enriched_by_search(self) -> None:
+        self.api.autocomplete_results = [make_result("Gato", description="")]
+        self.api.results = [
+            make_result(
+                "Gato",
+                description="felino doméstico",
+                snippet="O <b>gato</b> é um mamífero.",
+            )
+        ]
+        app = self.app()
+        code = dispatch(app, ["buscar", "gato"])
+        self.assertEqual(code, EXIT_OK)
+        rendered = self.text()
+        self.assertIn("felino doméstico", rendered)
+        self.assertIn("[gato]", rendered)
+
+    def test_search_miss_suggests_api_and_history(self) -> None:
+        self.api.results = []
+        self.api.suggestion_value = "Gato"
+        add_history(
+            self.data,
+            article_entry(
+                "Gato doméstico",
+                "felino",
+                "https://pt.wikipedia.org/wiki/Gato_dom%C3%A9stico",
+                "pt",
+            ),
+        )
+        app = self.app()
+        code = dispatch(app, ["buscar", "gatoo"])
+        self.assertEqual(code, EXIT_OK)
+        rendered = self.text()
+        self.assertIn("Você quis dizer: Gato", rendered)
+        self.assertIn("Gato doméstico", rendered)
+
+    def test_search_merges_local_history_with_web_results(self) -> None:
+        add_history(
+            self.data,
+            article_entry(
+                "Gato doméstico",
+                "felino",
+                "https://pt.wikipedia.org/wiki/Gato_dom%C3%A9stico",
+                "pt",
+            ),
+        )
+        self.api.results = [make_result("Gato siamês")]
+        app = self.app()
+        code = dispatch(app, ["buscar", "gato"])
+        self.assertEqual(code, EXIT_OK)
+        rendered = self.text()
+        self.assertIn("Gato doméstico", rendered)
+        self.assertIn("Gato siamês", rendered)
+
+    def test_article_miss_uses_api_suggestion(self) -> None:
+        self.api.articles["Gato"] = make_article("Gato")
+        self.api.suggestion_value = "Gato"
+        app = self.app()
+        code = dispatch(app, ["gat"])
+        self.assertEqual(code, EXIT_OK)
+        self.assertIn("Você quis dizer: Gato", self.text())
+        self.assertEqual(app.data["historico"][0]["titulo"], "Gato")
+
+    def test_language_prefix_switches_client(self) -> None:
+        self.api.articles["cat"] = make_article("Cat", lang="en")
+        app = self.app()
+        code = dispatch(app, ["en:cat"])
+        self.assertEqual(code, EXIT_OK)
+        self.assertEqual(self.api.lang, "en")
+        self.assertEqual(app.data["historico"][0]["idioma"], "en")
+
+    def test_language_prefix_falls_back_through_langlinks(self) -> None:
+        self.api.articles["Cat"] = make_article("Cat", lang="en")
+        self.api.langlinks_results = [make_result("Cat", lang="en")]
+        app = self.app()
+        code = dispatch(app, ["en:gato"])
+        self.assertEqual(code, EXIT_OK)
+        self.assertIn("Não existe em inglês", self.text())
+        self.assertEqual(app.data["historico"][0]["titulo"], "Cat")
+        self.assertIn(("langlinks", "gato"), self.api.calls)
+
+    def test_interactive_article_lists_related(self) -> None:
+        self.api.articles["Gato"] = make_article("Gato")
+        self.api.related_results = [
+            make_result("Felino", "família dos gatos"),
+            make_result("Gato doméstico", "animal de estimação"),
+        ]
+        app = self.app(interactive=True)
+        code = dispatch(app, ["Gato"])
+        self.assertEqual(code, EXIT_OK)
+        rendered = self.text()
+        self.assertIn("RELACIONADOS", rendered)
+        self.assertIn("Felino", rendered)
+        self.assertIn(("related", "Gato"), self.api.calls)
+
+    def test_related_ranked_by_relevance(self) -> None:
+        self.api.articles["Gato"] = make_article(
+            "Gato",
+            extract="Mamífero carnívoro da família dos felídeos.",
+        )
+        self.api.related_results = [
+            make_result("Agricultura", "atividade agrária"),
+            make_result("Felino", "família dos felídeos"),
+        ]
+        app = self.app(interactive=True)
+        code = dispatch(app, ["Gato"])
+        self.assertEqual(code, EXIT_OK)
+        rendered = self.text()
+        self.assertLess(rendered.index("Felino"), rendered.index("Agricultura"))
+
     def test_image_failure_falls_back_to_text(self) -> None:
         self.api.articles["Gato"] = make_article(
             "Gato", thumbnail="https://upload.wikimedia.org/gato.png"
@@ -328,12 +472,24 @@ class ShortcutConfigClearTests(CommandTestCase):
         self.assertEqual(dispatch(app, ["config", "cores", "32"]), EXIT_OK)
         self.assertEqual(dispatch(app, ["config", "imagem", "ascii"]), EXIT_OK)
         self.assertEqual(dispatch(app, ["config", "resumo", "longo"]), EXIT_OK)
+        self.assertEqual(dispatch(app, ["config", "render", "braille"]), EXIT_OK)
+        self.assertEqual(app.data["config"]["render"], "braille")
+        self.assertEqual(dispatch(app, ["config", "dither", "on"]), EXIT_OK)
+        self.assertTrue(app.data["config"]["dither"])
+        self.assertEqual(dispatch(app, ["config", "tema", "neon"]), EXIT_OK)
+        self.assertEqual(app.data["config"]["tema"], "neon")
+        self.assertEqual(app.ui.theme, "neon")
+        self.assertEqual(dispatch(app, ["config", "animacoes", "off"]), EXIT_OK)
+        self.assertFalse(app.data["config"]["animacoes"])
 
     def test_config_invalid(self) -> None:
         app = self.app()
         self.assertEqual(dispatch(app, ["config", "idioma", "PT"]), EXIT_USAGE)
         self.assertEqual(dispatch(app, ["config", "tamanho", "999"]), EXIT_USAGE)
         self.assertEqual(dispatch(app, ["config", "imagem", "vídeo"]), EXIT_USAGE)
+        self.assertEqual(dispatch(app, ["config", "render", "vaporwave"]), EXIT_USAGE)
+        self.assertEqual(dispatch(app, ["config", "tema", "roxo"]), EXIT_USAGE)
+        self.assertEqual(dispatch(app, ["config", "dither", "talvez"]), EXIT_USAGE)
 
     def test_config_noninteractive_shows_values(self) -> None:
         app = self.app()
@@ -411,6 +567,80 @@ class ReadingWebTests(CommandTestCase):
         self.assertEqual(dispatch(app, ["ler", "Gato"]), EXIT_OK)
         self.assertIn("Texto completo.", self.text())
 
+    def test_export_markdown_default(self) -> None:
+        self.api.articles["Gato"] = make_article("Gato")
+        self.api.full_text_value = "Primeiro parágrafo.\n\nSegundo parágrafo."
+        app = self.app()
+        code = dispatch(app, ["exportar", "Gato"])
+        self.assertEqual(code, EXIT_OK)
+        rendered = self.text()
+        self.assertTrue(rendered.startswith("# Gato"))
+        self.assertIn("Segundo parágrafo.", rendered)
+        self.assertIn("https://pt.wikipedia.org/wiki/Gato", rendered)
+        self.assertEqual(app.data["historico"][0]["titulo"], "Gato")
+
+    def test_export_section_headings(self) -> None:
+        self.api.articles["Gato"] = make_article("Gato")
+        self.api.full_text_value = "Intro.\n\n== História ==\nTexto da história."
+        app = self.app()
+        code = dispatch(app, ["exportar", "Gato"])
+        self.assertEqual(code, EXIT_OK)
+        self.assertIn("## História", self.text())
+        self.assertNotIn("== História ==", self.text())
+        self.output.seek(0)
+        self.output.truncate(0)
+        code = dispatch(app, ["exportar", "html", "Gato"])
+        self.assertEqual(code, EXIT_OK)
+        self.assertIn("<h2>História</h2>", self.text())
+
+    def test_export_html_escapes_text(self) -> None:
+        self.api.articles["Gato"] = make_article("Gato")
+        self.api.full_text_value = "<script>alert(1)</script> texto"
+        app = self.app()
+        code = dispatch(app, ["exportar", "html", "Gato"])
+        self.assertEqual(code, EXIT_OK)
+        rendered = self.text()
+        self.assertIn("<!DOCTYPE html>", rendered)
+        self.assertIn("&lt;script&gt;", rendered)
+        self.assertNotIn("<script>", rendered)
+        self.assertIn('<html lang="pt">', rendered)
+
+    def test_export_last_viewed(self) -> None:
+        self._seed()
+        self.api.full_text_value = "Texto completo exportado."
+        app = self.app()
+        code = dispatch(app, ["exportar"])
+        self.assertEqual(code, EXIT_OK)
+        self.assertIn("# Gato", self.text())
+        self.assertIn("Texto completo exportado.", self.text())
+
+    def test_export_copy_only_prints_confirmation(self) -> None:
+        self.api.articles["Gato"] = make_article("Gato")
+        self.api.full_text_value = "Texto para copiar."
+        app = self.app()
+        captured: dict[str, str] = {}
+
+        def fake_copy(text: str) -> bool:
+            captured["text"] = text
+            return True
+
+        with patch("termpedia_core.commands._clipboard_copy", fake_copy):
+            code = dispatch(app, ["exportar", "Gato", "--copiar"])
+        self.assertEqual(code, EXIT_OK)
+        self.assertTrue(captured["text"].startswith("# Gato"))
+        self.assertNotIn("# Gato", self.text())
+        self.assertIn("copiado", self.text())
+
+    def test_export_copy_failure_prints_document(self) -> None:
+        self.api.articles["Gato"] = make_article("Gato")
+        self.api.full_text_value = "Texto para copiar."
+        app = self.app()
+        with patch("termpedia_core.commands._clipboard_copy", return_value=False):
+            code = dispatch(app, ["exportar", "Gato", "--copiar"])
+        self.assertEqual(code, EXIT_OK)
+        self.assertIn("# Gato", self.text())
+        self.assertIn("ferramenta de área de transferência", self.text())
+
     def test_web_opens_browser(self) -> None:
         self._seed()
         opened: list[str] = []
@@ -431,7 +661,7 @@ class ReadingWebTests(CommandTestCase):
         self.output.seek(0)
         self.output.truncate(0)
         self.assertEqual(dispatch(app, ["versao"]), EXIT_OK)
-        self.assertIn("TermPedia 1.0.0", self.text())
+        self.assertIn("TermPedia 1.1.0", self.text())
 
     def test_usage_error_for_empty_search(self) -> None:
         app = self.app()

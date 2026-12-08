@@ -20,7 +20,14 @@ from .constants import (
 )
 from .data import DataStore, sanitize_text
 from .menu import run_menu
-from .settings import current_language, validate_colors, validate_language, validate_width
+from .settings import (
+    current_language,
+    normalize_toggle,
+    theme_name,
+    validate_colors,
+    validate_language,
+    validate_width,
+)
 from .ui import Console
 
 
@@ -42,6 +49,9 @@ class ParsedArgs:
     colors: Optional[int] = None
     dither: bool = False
     image_mode: Optional[str] = None
+    theme: Optional[str] = None
+    no_animations: bool = False
+    render_mode: Optional[str] = None
 
 
 def parse_args(argv: Optional[list[str]] = None) -> ParsedArgs:
@@ -67,6 +77,10 @@ def parse_args(argv: Optional[list[str]] = None) -> ParsedArgs:
             parsed.no_color = True
             index += 1
             continue
+        if token in {"--sem-animacoes", "--no-animations"}:
+            parsed.no_animations = True
+            index += 1
+            continue
         if token == "--dither":
             parsed.dither = True
             index += 1
@@ -84,10 +98,32 @@ def parse_args(argv: Optional[list[str]] = None) -> ParsedArgs:
             _set_value(parsed, name, value)
             index += 1
             continue
+        if token.startswith("--tema=") or token.startswith("--theme="):
+            _, _, value = token.partition("=")
+            _set_theme(parsed, value)
+            index += 1
+            continue
+        if token.startswith("--render=") or token.startswith("--renderizador="):
+            _, _, value = token.partition("=")
+            _set_render(parsed, value)
+            index += 1
+            continue
         if token in {"--lang", "--tamanho", "--cores"}:
             if index + 1 >= len(arguments):
                 raise ParseError(f"A opção {token} precisa de um valor.")
             _set_value(parsed, token, arguments[index + 1])
+            index += 2
+            continue
+        if token in {"--tema", "--theme"}:
+            if index + 1 >= len(arguments):
+                raise ParseError(f"A opção {token} precisa de um valor.")
+            _set_theme(parsed, arguments[index + 1])
+            index += 2
+            continue
+        if token in {"--render", "--renderizador"}:
+            if index + 1 >= len(arguments):
+                raise ParseError(f"A opção {token} precisa de um valor.")
+            _set_render(parsed, arguments[index + 1])
             index += 2
             continue
         parsed.tokens.append(token)
@@ -105,6 +141,22 @@ def _set_value(parsed: ParsedArgs, name: str, value: str) -> None:
             parsed.colors = validate_colors(value)
         else:
             raise ParseError(f"Opção desconhecida: {name}")
+    except ValueError as exc:
+        raise ParseError(str(exc)) from exc
+
+
+def _set_theme(parsed: ParsedArgs, value: str) -> None:
+    try:
+        parsed.theme = theme_name(value)
+    except ValueError as exc:
+        raise ParseError(str(exc)) from exc
+
+
+def _set_render(parsed: ParsedArgs, value: str) -> None:
+    from .settings import normalize_render_mode
+
+    try:
+        parsed.render_mode = normalize_render_mode(value)
     except ValueError as exc:
         raise ParseError(str(exc)) from exc
 
@@ -161,13 +213,33 @@ def run(
         ui.warning(loaded.warning)
         ui.blank()
 
+    config = loaded.data.setdefault("config", {})
+    theme = parsed.theme
+    if theme is None:
+        try:
+            theme = theme_name(config.get("tema", "escuro"))
+        except ValueError:
+            theme = "escuro"
+    ui.set_theme(theme)
+    try:
+        animations = normalize_toggle(config.get("animacoes", True))
+    except ValueError:
+        animations = True
+    if parsed.no_animations or not animations:
+        ui.animations = False
+
     if client is not None:
         api = client
     else:
         api = WikipediaClient(
             lang=parsed.lang or current_language(loaded.data.get("config")),
             offline=OFFLINE_ENV in os.environ,
+            cache_dir=data_store.cache_dir,
         )
+    try:
+        dither = parsed.dither or normalize_toggle(config.get("dither", False))
+    except ValueError:
+        dither = parsed.dither
     app = App(
         data=loaded.data,
         store=data_store,
@@ -179,7 +251,8 @@ def run(
         width_override=parsed.width,
         colors_override=parsed.colors,
         image_mode_override=parsed.image_mode,
-        dither=parsed.dither,
+        render_mode_override=parsed.render_mode,
+        dither=dither,
     )
 
     if not parsed.tokens:

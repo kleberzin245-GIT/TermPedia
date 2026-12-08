@@ -5,12 +5,65 @@ from __future__ import annotations
 import os
 import shlex
 import traceback
-from typing import Any
+from typing import Any, Optional
 
 from .app import App
-from .commands import dispatch
-from .constants import DEBUG_ENV, MENU_CLEAR, MENU_QUIT
+from .commands import _open_search_result, dispatch
+from .constants import ALIASES, DEBUG_ENV, MENU_CLEAR, MENU_QUIT
 from .data import format_relative_date, sanitize_text
+from .interactive import configure_readline, save_readline
+
+
+def _completion_candidates(app: App) -> list[str]:
+    """Comandos, atalhos, títulos recentes e prefixos de idioma para TAB."""
+    candidates: list[str] = []
+    for aliases in ALIASES.values():
+        candidates.extend(aliases)
+    shortcuts = app.data.get("atalhos", {})
+    if isinstance(shortcuts, dict):
+        candidates.extend(str(name) for name in shortcuts)
+    for key in ("historico", "favoritos"):
+        entries = app.data.get(key, [])
+        if isinstance(entries, list):
+            for entry in entries[:30]:
+                if isinstance(entry, dict):
+                    title = str(entry.get("titulo", "")).strip()
+                    if title:
+                        candidates.append(title)
+    for code in ("pt:", "en:", "es:", "fr:", "de:", "it:"):
+        candidates.append(code)
+    seen: set[str] = set()
+    unique: list[str] = []
+    for item in candidates:
+        folded = item.casefold()
+        if folded and folded not in seen:
+            seen.add(folded)
+            unique.append(item)
+    return unique
+
+
+def _make_completer(app: App):
+    def complete(text: str, state: int) -> Optional[str]:
+        folded = text.casefold()
+        matches = [
+            item
+            for item in _completion_candidates(app)
+            if item.casefold().startswith(folded)
+        ]
+        return matches[state] if state < len(matches) else None
+
+    return complete
+
+
+def run_menu(app: App) -> int:
+    """Loop do menu com readline quando disponível."""
+    app.in_menu = True
+    history_path = str(app.store.data_dir / "history")
+    configure_readline(history_path, _make_completer(app))
+    try:
+        return _menu_loop(app)
+    finally:
+        save_readline(history_path)
 
 
 def _dashboard(app: App) -> None:
@@ -65,9 +118,12 @@ def _dashboard(app: App) -> None:
 def _article_actions(app: App) -> None:
     while app.last_article is not None:
         dot = app.ui.symbol("·", "-")
+        related = app.related
+        extra = f"[1-{len(related)}] relacionado  {dot}  " if related else ""
         prompt = (
             f"  [f] favoritar  {dot}  [l] ler completo  {dot}  "
-            f"[w] abrir no navegador  {dot}  [Enter] voltar: "
+            f"[e] exportar  {dot}  [w] abrir no navegador  {dot}  "
+            f"{extra}[Enter] voltar: "
         )
         try:
             answer = app.ui.ask(prompt).strip().casefold()
@@ -80,14 +136,23 @@ def _article_actions(app: App) -> None:
             dispatch(app, ["favoritar"])
         elif answer in {"l", "ler"}:
             dispatch(app, ["ler"])
+        elif answer in {"e", "exportar", "export"}:
+            dispatch(app, ["exportar", "--copiar"])
         elif answer in {"w", "web"}:
             dispatch(app, ["web"])
+        elif answer.isdigit() and 0 < int(answer) <= len(related):
+            chosen = related[int(answer) - 1]
+            app.related = []
+            _open_search_result(app, chosen)
         else:
-            app.ui.warning("Use f, l, w ou Enter.")
+            if related:
+                app.ui.warning(f"Use f, l, e, w, 1-{len(related)} ou Enter.")
+            else:
+                app.ui.warning("Use f, l, e, w ou Enter.")
         app.ui.blank()
 
 
-def run_menu(app: App) -> int:
+def _menu_loop(app: App) -> int:
     """Loop do menu; devolve o código de saída do processo."""
     app.ui.banner()
     _dashboard(app)

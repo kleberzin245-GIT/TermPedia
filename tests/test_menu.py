@@ -5,6 +5,7 @@ from __future__ import annotations
 import tempfile
 import unittest
 from io import StringIO
+from unittest.mock import patch
 from pathlib import Path
 from typing import Any, Optional
 
@@ -12,15 +13,15 @@ from termpedia_core.app import App
 from termpedia_core.data import DataStore, add_favorite, add_history, article_entry, default_data
 from termpedia_core.menu import run_menu
 from termpedia_core.ui import Console
-from tests.helpers import FakeAPI
-from tests.test_commands import make_article
+from tests.helpers import FakeAPI, FakeTTY
+from tests.test_commands import make_article, make_result
 
 
 class MenuTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory()
         self.store = DataStore(Path(self.temp.name) / "data.json")
-        self.output = StringIO()
+        self.output = FakeTTY()
         self.stdin = StringIO()
         self.ui = Console(
             stream=self.output,
@@ -118,6 +119,27 @@ class MenuTests(unittest.TestCase):
         code = run_menu(self.app())
         self.assertEqual(code, 0)
         self.assertEqual(self.browser_calls, ["https://pt.wikipedia.org/wiki/Gato"])
+
+    def test_article_then_export_copy_action(self) -> None:
+        self.api.articles["Gato"] = make_article("Gato")
+        self.feed("Gato", "e", "", "0")
+        with patch("termpedia_core.commands._clipboard_copy", return_value=True):
+            code = run_menu(self.app())
+        self.assertEqual(code, 0)
+        self.assertIn("[e] exportar", self.text())
+        self.assertIn("copiado para a área de transferência", self.text())
+
+    def test_related_article_opens_by_number(self) -> None:
+        self.api.articles["Gato"] = make_article("Gato")
+        self.api.articles["Felino"] = make_article("Felino")
+        self.api.related_results = [make_result("Felino")]
+        self.feed("Gato", "1", "", "0")
+        code = run_menu(self.app())
+        self.assertEqual(code, 0)
+        self.assertIn("RELACIONADOS", self.text())
+        self.assertIn("Digite o número", self.text())
+        self.assertEqual(self.data["historico"][0]["titulo"], "Felino")
+        self.assertIn(("summary", "Felino"), self.api.calls)
 
     def test_enter_returns_to_menu(self) -> None:
         self.api.articles["Gato"] = make_article("Gato")

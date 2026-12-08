@@ -6,12 +6,14 @@ import json
 import os
 import stat
 import tempfile
+import time
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from termpedia_core.constants import DEFAULT_SHORTCUTS, MAX_HISTORY
 from termpedia_core.data import (
+    API_CACHE_TTL,
     DataError,
     DataStore,
     add_favorite,
@@ -25,12 +27,14 @@ from termpedia_core.data import (
     is_allowed_image_url,
     is_wikipedia_article_url,
     prune_cache,
+    read_api_cache,
     remove_favorite,
     sanitize_data,
     sanitize_text,
     sanitize_title,
     validate_shortcut_name,
     ValidationError,
+    write_api_cache,
 )
 from termpedia_core.settings import (
     sanitize_config,
@@ -115,6 +119,29 @@ class DataStoreTests(unittest.TestCase):
         self.assertEqual(loaded["config"]["idioma"], "pt")
         self.assertEqual(loaded["config"]["tamanho"], 40)
 
+    def test_old_data_gets_new_defaults_and_frequency(self) -> None:
+        payload = {
+            "versao_dados": 0,
+            "historico": [
+                {
+                    "titulo": "Gato",
+                    "descricao": "felino",
+                    "url": "https://pt.wikipedia.org/wiki/Gato",
+                    "idioma": "pt",
+                    "visto_em": "2026-12-07T14:32:00+00:00",
+                }
+            ],
+            "favoritos": [],
+            "atalhos": {},
+            "config": {"idioma": "en"},
+        }
+        loaded = sanitize_data(payload)
+        self.assertEqual(loaded["versao_dados"], 1)
+        self.assertEqual(loaded["historico"][0]["frequencia"], 1)
+        self.assertEqual(loaded["config"]["tema"], "escuro")
+        self.assertEqual(loaded["config"]["render"], "auto")
+        self.assertTrue(loaded["config"]["animacoes"])
+
     def test_cache_limit_removes_oldest(self) -> None:
         cache = self.path.parent / "cache"
         cache.mkdir()
@@ -136,6 +163,23 @@ class DataStoreTests(unittest.TestCase):
         self.store.cache_dir.mkdir(parents=True)
         first.write_bytes(b"x")
         self.assertEqual(self.store.clear_cache(), 1)
+
+    def test_api_cache_ttl_and_freshness(self) -> None:
+        url = "https://pt.wikipedia.org/api/teste"
+        write_api_cache(self.store.cache_dir, url, {"ok": True})
+        cached = read_api_cache(self.store.cache_dir, url, ttl=API_CACHE_TTL)
+        self.assertIsNotNone(cached)
+        payload, fresh = cached  # type: ignore[misc]
+        self.assertEqual(payload, {"ok": True})
+        self.assertTrue(fresh)
+        stale = read_api_cache(
+            self.store.cache_dir,
+            url,
+            ttl=API_CACHE_TTL,
+            now=time.time() + API_CACHE_TTL + 5,
+        )
+        self.assertIsNotNone(stale)
+        self.assertFalse(stale[1])  # type: ignore[index]
 
 
 class DataLogicTests(unittest.TestCase):
@@ -159,6 +203,15 @@ class DataLogicTests(unittest.TestCase):
         add_history(self.data, self._entry(f"Artigo {MAX_HISTORY + 4}"))
         self.assertEqual(len(self.data["historico"]), before)
         self.assertEqual(self.data["historico"][0]["titulo"], f"Artigo {MAX_HISTORY + 4}")
+
+    def test_history_counts_frequency_and_moves_to_top(self) -> None:
+        add_history(self.data, self._entry("Gato"))
+        add_history(self.data, self._entry("Python"))
+        add_history(self.data, self._entry("Gato"))
+        self.assertEqual(self.data["historico"][0]["titulo"], "Gato")
+        self.assertEqual(self.data["historico"][0]["frequencia"], 2)
+        self.assertEqual(self.data["historico"][1]["titulo"], "Python")
+        self.assertEqual(len(self.data["historico"]), 2)
 
     def test_favorites_are_unique_and_removable(self) -> None:
         entry = self._entry("Python")

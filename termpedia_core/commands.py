@@ -3,6 +3,11 @@
 from __future__ import annotations
 
 import os
+import re
+import shutil
+import subprocess
+import sys
+from html import escape as _html_escape
 from typing import Any, Iterable, Optional, Sequence
 from urllib.parse import quote
 
@@ -13,6 +18,7 @@ from .api import (
     NotFoundError,
     SearchResult,
     WikipediaError,
+    split_language_prefix,
 )
 from .constants import (
     ALIAS_TO_COMMAND,
@@ -42,15 +48,21 @@ from .data import (
     sanitize_title,
     validate_shortcut_name,
 )
+from .interactive import Navigator, is_tty
 from .settings import (
     language_name,
     normalize_image_mode,
+    normalize_render_mode,
     normalize_summary_size,
+    normalize_toggle,
     summary_label,
+    theme_name,
     validate_colors,
     validate_language,
     validate_width,
 )
+from .smart_search import best_suggestion, rank_entries
+from .visual import truncate, wrap_text
 
 
 class UsageError(Exception):
@@ -110,12 +122,39 @@ def _truncate_summary(text: str, limit: int) -> str:
     return cut.rstrip(" .") + "…"
 
 
-def _display_results(app: App, results: Sequence[SearchResult], title: str) -> None:
+def _display_results(
+    app: App,
+    results: Sequence[SearchResult],
+    title: str,
+    *,
+    query: str = "",
+) -> None:
     item_word = "resultado" if len(results) == 1 else "resultados"
     app.ui.section(title, f"{len(results)} {item_word}")
+    width = max(24, app.ui.width - 10)
     for index, result in enumerate(results, start=1):
         meta = result.description
-        app.ui.list_item(str(index), result.title, meta=meta, accent=True)
+        if fold(meta) == fold(result.title):
+            meta = ""
+        app.ui.list_item(
+            str(index), result.title, meta=meta, query=query or None, accent=True
+        )
+        snippet = (result.snippet or "").strip()
+        if (
+            snippet
+            and fold(snippet) != fold(meta)
+            and fold(snippet) != fold(result.title)
+        ):
+            for line in wrap_text(snippet, width)[:2]:
+                app.ui.write("      " + app.ui.highlight(line, query))
+
+
+def _navigator_available(app: App) -> bool:
+    return bool(
+        app.interactive
+        and is_tty(getattr(app.ui, "stdin", None))
+        and is_tty(app.ui.stream)
+    )
 
 
 def _choose_result(
@@ -125,6 +164,29 @@ def _choose_result(
 ) -> Optional[SearchResult]:
     if not results:
         return None
+    if _navigator_available(app):
+        nav = Navigator(
+            results,
+            title="Resultados",
+            stdin=app.ui.stdin,
+            stdout=app.ui.stream,
+            unicode=app.ui.unicode,
+            match=lambda item, text: fold(text) in fold(
+                f"{item.title} {item.description}"
+            ),
+            render=lambda item, number: (
+                f"{number}. {item.title}"
+                + (
+                    f"  —  {item.description}"
+                    if item.description
+                    and fold(item.description) != fold(item.title)
+                    else ""
+                )
+            ),
+            footer="Enter abrir artigo",
+        )
+        selected = nav.run()
+        return results[selected] if selected is not None else None
     if not app.interactive:
         app.ui.hint(
             "Para escolher, execute em um terminal interativo ou use 'buscar' "
@@ -175,29 +237,87 @@ def _resolve_disambiguation(
     return resolved
 
 
+def _suggested_title(app: App, query: str) -> Optional[str]:
+    """Consulta o "você quis dizer?" sem interromper o fluxo em falhas."""
+    fetch = getattr(app.api, "suggestion", None)
+    if not callable(fetch):
+        return None
+    try:
+        return fetch(query)
+    except WikipediaError:
+        return None
+
+
+def _language_fallback(
+    app: App, subject: str, target_lang: str
+) -> Optional[Article]:
+    """Procura o título em outros idiomas e usa os langlinks como ponte."""
+    pivots: list[str] = []
+    for code in (app.lang, "en", "pt"):
+        if code != target_lang and code not in pivots:
+            pivots.append(code)
+    fetch = getattr(app.api, "langlinks", None)
+    if not callable(fetch):
+        return None
+    for pivot in pivots:
+        app.api.lang = pivot
+        try:
+            links = fetch(subject, limit=50)
+        except WikipediaError:
+            continue
+        match = next((item for item in links if item.lang == target_lang), None)
+        if match is None:
+            continue
+        app.api.lang = target_lang
+        try:
+            article = app.api.summary(match.title)
+        except WikipediaError:
+            continue
+        app.ui.info(
+            f"Não existe em {language_name(target_lang)}; "
+            f"encontrei como “{match.title}”."
+        )
+        return article
+    app.api.lang = target_lang
+    return None
+
+
 def _resolve_topic(
     app: App,
     subject: str,
     *,
     lang: Optional[str] = None,
 ) -> Article:
-    """Resolve título exato, fallback de busca e desambiguação."""
-    app.api.lang = lang or app.lang
+    """Resolve título exato, prefixo de idioma, sugestão e desambiguação."""
+    prefix_lang, stripped = split_language_prefix(subject)
+    if prefix_lang:
+        lang = prefix_lang
+        subject = stripped
+    target_lang = lang or app.lang
+    app.api.lang = target_lang
     try:
         article = app.api.summary(subject)
     except NotFoundError:
         results = app.api.search(subject, limit=5)
         if not results:
-            raise WikipediaError(
-                f"Nenhum artigo encontrado para “{subject}”.",
-                hint="Tente outro termo ou use 'buscar <termo>'.",
-            )
-        if len(results) == 1:
+            suggested = _suggested_title(app, subject)
+            if suggested:
+                app.ui.info(f"Você quis dizer: {suggested}.")
+                article = app.api.summary(suggested)
+            else:
+                fallback = _language_fallback(app, subject, target_lang)
+                if fallback is None:
+                    raise WikipediaError(
+                        f"Nenhum artigo encontrado para “{subject}”.",
+                        hint="Tente outro termo ou use 'buscar <termo>'.",
+                    )
+                article = fallback
+        elif len(results) == 1:
             app.ui.warning(f"Mostrando: {results[0].title}")
             article = app.api.summary(results[0].title)
         else:
             app.ui.warning("Não encontrei esse título exato. Talvez você procure:")
-            _display_results(app, results, "Resultados")
+            _display_results(app, results, "Resultados", query=subject)
             chosen = _choose_result(app, results)
             if chosen is None:
                 raise UserCancelled
@@ -217,13 +337,74 @@ def _effective_image_width(app: App) -> int:
     return max(8, min(configured, available))
 
 
-def _image_render_mode(app: App) -> str:
+def _image_render_mode(app: App) -> tuple[str, str]:
+    """Combina modo de imagem, renderizador e capacidade de cor."""
     mode = app.image_mode
-    if mode == "desligada":
-        return "desligada"
     if mode == "ascii":
-        return "none"
-    return app.ui.color_mode
+        return "none", "ascii"
+    color = app.ui.color_mode
+    style = app.render_mode
+    if style == "auto":
+        style = "ascii" if color == "none" else "blocos"
+    return color, style
+
+
+def _word_tokens(text: str) -> set[str]:
+    """Palavras úteis (sem acento/caixa) para ranquear relacionados."""
+    return {
+        word
+        for word in re.findall(r"[^\W_]+", fold(text), flags=re.UNICODE)
+        if len(word) >= 4
+    }
+
+
+def _show_related(app: App, article: Article) -> list[SearchResult]:
+    """Mostra de 3 a 5 artigos relacionados, abríveis por número no menu."""
+    fetch = getattr(app.api, "related", None)
+    if not callable(fetch):
+        app.related = []
+        return []
+    try:
+        with app.ui.spinner("Buscando artigos relacionados..."):
+            results = fetch(article.title, limit=10)
+    except WikipediaError:
+        app.related = []
+        return []
+    current = fold(article.title)
+    candidates: list[SearchResult] = []
+    seen = {current}
+    for item in results:
+        key = fold(getattr(item, "title", ""))
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        candidates.append(item)
+    # Os links do artigo nem sempre são os mais relevantes; ranqueia por
+    # sobreposição de palavras com título/descrição/resumo (ordem estável).
+    haystack = _word_tokens(
+        f"{article.title} {article.description} {(article.extract or '')[:2000]}"
+    )
+    scored = [
+        (
+            len(
+                _word_tokens(f"{item.title} {item.description}") & haystack
+            ),
+            item,
+        )
+        for item in candidates
+    ]
+    scored.sort(key=lambda pair: -pair[0])
+    filtered = [item for _, item in scored[:5]]
+    app.related = filtered
+    if not filtered:
+        return filtered
+    app.ui.section("Relacionados", f"{len(filtered)} artigos")
+    for index, item in enumerate(filtered, start=1):
+        app.ui.list_item(
+            str(index), item.title, meta=item.description, accent=True
+        )
+    app.ui.hint("Digite o número para abrir um relacionado.")
+    return filtered
 
 
 def _show_article(app: App, article: Article) -> int:
@@ -257,7 +438,10 @@ def _show_article(app: App, article: Article) -> int:
                 warning = "Sem imagem disponível."
             else:
                 if image is not None:
-                    image_lines = pixel.render_pixel_art(image, _image_render_mode(app))
+                    color_mode, render_mode = _image_render_mode(app)
+                    image_lines = pixel.render_pixel_art(
+                        image, color_mode, render_mode=render_mode
+                    )
                     image_width = image.width
 
     summary = article.extract.strip() or article.description.strip()
@@ -281,6 +465,9 @@ def _show_article(app: App, article: Article) -> int:
     app.record_view(article)
     if not _persist(app):
         app.ui.warning("O artigo foi exibido, mas não consegui salvar o histórico.")
+    app.related = []
+    if app.interactive:
+        _show_related(app, article)
     return EXIT_OK
 
 
@@ -313,21 +500,110 @@ def cmd_article(app: App, tokens: Sequence[str], *, literal: bool = False) -> in
     return _show_article(app, article)
 
 
+def _merge_results(
+    primary: Sequence[SearchResult],
+    secondary: Sequence[SearchResult],
+    limit: int = 8,
+) -> list[SearchResult]:
+    merged: list[SearchResult] = []
+    index: dict[str, SearchResult] = {}
+    for item in list(primary) + list(secondary):
+        key = fold(getattr(item, "title", ""))
+        if not key:
+            continue
+        existing = index.get(key)
+        if existing is None:
+            index[key] = item
+            merged.append(item)
+            continue
+        # O autocomplete costuma vir primeiro, mas sem trecho; completa com a
+        # busca normal em vez de descartar dados melhores.
+        if not existing.description and item.description:
+            existing.description = item.description
+        if len(item.snippet) > len(existing.snippet):
+            existing.snippet = item.snippet
+        if not existing.url and item.url:
+            existing.url = item.url
+    return merged[:limit]
+
+
+def _autocomplete_results(
+    app: App, query: str, limit: int = 5
+) -> list[SearchResult]:
+    """Sugestões de título; falhas nunca impedem a busca normal."""
+    fetch = getattr(app.api, "autocomplete", None)
+    if not callable(fetch):
+        return []
+    try:
+        return list(fetch(query, limit=limit))
+    except WikipediaError:
+        return []
+
+
+def _local_entries(app: App) -> list[dict[str, Any]]:
+    entries: list[dict[str, Any]] = []
+    for key in ("historico", "favoritos"):
+        items = app.data.get(key, [])
+        if isinstance(items, list):
+            entries.extend(item for item in items if isinstance(item, dict))
+    return entries
+
+
+def _local_results(app: App, query: str, limit: int = 3) -> list[SearchResult]:
+    results: list[SearchResult] = []
+    for entry in rank_entries(query, _local_entries(app), limit=limit):
+        results.append(
+            SearchResult(
+                title=str(entry.get("titulo", "")),
+                description=str(entry.get("descricao", "")),
+                url=str(entry.get("url", "")),
+                lang=str(entry.get("idioma") or app.lang),
+            )
+        )
+    return results
+
+
 def cmd_search(app: App, tokens: Sequence[str]) -> int:
-    query = _clean_query(tokens)
-    app.api.lang = app.lang
-    results = app.api.search(query, limit=5)
+    if tokens:
+        query = _clean_query(tokens)
+    elif app.interactive:
+        raw = app.ui.ask("  Buscar: ").strip()
+        if not raw:
+            app.ui.info("Busca cancelada.")
+            return EXIT_OK
+        query = _clean_query([raw])
+    else:
+        raise UsageError("Informe um termo para buscar.")
+
+    prefix_lang, query = split_language_prefix(query)
+    app.api.lang = prefix_lang or app.lang
+    results = app.api.search(query, limit=6)
+    autocomplete = _autocomplete_results(app, query, limit=5)
+    local = _local_results(app, query, limit=3)
+    combined = _merge_results(autocomplete, results + local, limit=8)
     if not results:
+        suggested = _suggested_title(app, query)
+        if suggested:
+            app.ui.info(f"Você quis dizer: {suggested}.")
+    if not combined:
         app.ui.warning(f"Nenhum resultado encontrado para “{query}”.")
-        app.ui.hint("Tente outro termo ou confira a grafia.")
+        local_title = best_suggestion(query, _local_entries(app))
+        if local_title:
+            app.ui.info(f"No seu histórico ou favoritos: {local_title}.")
+        app.ui.hint("Confira a grafia, tente outro termo ou use 'termpedia <assunto>'.")
         return EXIT_ERROR
-    _display_results(app, results, f'Busca por "{query}"')
+    _display_results(
+        app,
+        combined,
+        f'Busca por "{query}"',
+        query=query,
+    )
     if not app.interactive:
         app.ui.hint(
             "Para escolher um resultado, execute em um terminal interativo."
         )
         return EXIT_OK
-    chosen = _choose_result(app, results)
+    chosen = _choose_result(app, combined)
     if chosen is None:
         app.ui.info("Busca cancelada.")
         return EXIT_OK
@@ -382,6 +658,210 @@ def cmd_read(app: App, tokens: Sequence[str]) -> int:
     app.record_view(article)
     if not _persist(app):
         app.ui.warning("Não consegui salvar esta leitura no histórico.")
+    if app.interactive and not app.related:
+        _show_related(app, article)
+    return EXIT_OK
+
+
+def _clipboard_copy(text: str) -> bool:
+    """Copia texto com ferramenta do sistema, sem shell e sem entrada do usuário."""
+    if os.name == "nt":
+        candidates: list[list[str]] = [["clip"]]
+    elif sys.platform == "darwin":
+        candidates = [["pbcopy"]]
+    else:
+        candidates = [
+            ["wl-copy"],
+            ["xclip", "-selection", "clipboard"],
+            ["xsel", "--clipboard", "--input"],
+        ]
+    for candidate in candidates:
+        path = shutil.which(candidate[0])
+        if not path:
+            continue
+        try:
+            result = subprocess.run(
+                [path] + candidate[1:],
+                input=text.encode("utf-8"),
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=5,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if result.returncode == 0:
+            return True
+    return False
+
+
+_SECTION_RE = re.compile(r"^(=+)\s*(.+?)\s*\1\s*$")
+
+
+def _export_blocks(text: str) -> list[tuple[int, str]]:
+    """Quebra o texto plano em (nível, texto); nível 0 é parágrafo.
+
+    Títulos no formato da API (`== Nome ==`) viram cabeçalhos de nível 2+.
+    """
+    clean = sanitize_text(text or "")
+    blocks: list[tuple[int, str]] = []
+    current: list[str] = []
+
+    def flush() -> None:
+        if current:
+            blocks.append((0, " ".join(current)))
+            current.clear()
+
+    for line in clean.split("\n"):
+        stripped = line.strip()
+        match = _SECTION_RE.match(stripped) if stripped.startswith("=") else None
+        if match:
+            flush()
+            level = max(2, min(6, len(match.group(1))))
+            blocks.append((level, match.group(2).strip()))
+        elif stripped:
+            current.append(stripped)
+        else:
+            flush()
+    flush()
+    return blocks
+
+
+def _safe_export_url(article: Article) -> str:
+    url = sanitize_text(getattr(article, "url", "") or "", single_line=True)
+    if not url.startswith("https://"):
+        return ""
+    if any(char.isspace() or char in '()<>\\"' for char in url):
+        return ""
+    return url
+
+
+def _markdown_escape(text: str) -> str:
+    """Escapa os caracteres que virariam marcação em Markdown."""
+    escaped = (
+        text.replace("\\", "\\\\")
+        .replace("<", "\\<")
+        .replace(">", "\\>")
+        .replace("`", "\\`")
+    )
+    if escaped[:1] in {"#", "-", "+", ">", "*", "!", "="}:
+        escaped = "\\" + escaped
+    return escaped
+
+
+def _build_export(article: Article, text: str, fmt: str, default_lang: str) -> str:
+    title = sanitize_text(article.title, single_line=True)[:MAX_TITLE_LENGTH]
+    description = sanitize_text(article.description or "", single_line=True)
+    url = _safe_export_url(article)
+    blocks = _export_blocks(text)
+    if fmt == "html":
+        lang = _html_escape(
+            sanitize_text(article.lang or default_lang or "pt", single_line=True)
+        )
+        parts = [
+            "<!DOCTYPE html>",
+            f'<html lang="{lang}">',
+            "<head>",
+            '<meta charset="utf-8">',
+            f"<title>{_html_escape(title)}</title>",
+            "</head>",
+            "<body>",
+            "<article>",
+            f"<h1>{_html_escape(title)}</h1>",
+        ]
+        if description:
+            parts.append(f"<p><em>{_html_escape(description)}</em></p>")
+        for level, item in blocks:
+            if level:
+                parts.append(f"<h{level}>{_html_escape(item)}</h{level}>")
+            else:
+                parts.append(f"<p>{_html_escape(item)}</p>")
+        if url:
+            parts.append(
+                f'<footer>Fonte: <a href="{_html_escape(url)}">Wikipédia</a></footer>'
+            )
+        else:
+            parts.append("<footer>Fonte: Wikipédia</footer>")
+        parts.extend(["</article>", "</body>", "</html>", ""])
+        return "\n".join(parts)
+    lines = [f"# {title}", ""]
+    if description:
+        lines.extend([f"_{_markdown_escape(description)}_", ""])
+    if url:
+        lines.extend([f"Fonte: [Wikipédia]({url})", ""])
+    else:
+        lines.extend(["Fonte: Wikipédia", ""])
+    for level, item in blocks:
+        if level:
+            lines.append("#" * level + " " + _markdown_escape(item))
+        else:
+            lines.append(_markdown_escape(item))
+        lines.append("")
+    lines.extend(["---", "", "_Exportado com TermPedia_"])
+    return "\n".join(lines) + "\n"
+
+
+def cmd_export(app: App, tokens: Sequence[str]) -> int:
+    """Exporta um artigo em Markdown (padrão) ou HTML, limpo para pipe/arquivo."""
+    fmt = "md"
+    copy_only = False
+    rest: list[str] = []
+    for token in tokens:
+        lowered = token.strip().casefold()
+        if lowered in {"--copiar", "copiar", "--copy", "copy"}:
+            copy_only = True
+        elif not rest and lowered in {"md", "markdown"}:
+            fmt = "md"
+        elif not rest and lowered == "html":
+            fmt = "html"
+        else:
+            rest.append(token)
+
+    # Em pipe, avisos de resolução poluíriam o arquivo exportado; eles vão
+    # para um rascunho descartado. Em terminal interativo os prompts aparecem.
+    real_stream = app.ui.stream
+    suppressed = not app.interactive
+    if suppressed:
+        from io import StringIO
+
+        app.ui.stream = StringIO()  # type: ignore[assignment]
+    try:
+        article, lang = _last_or_subject(app, rest)
+        app.api.lang = lang
+        try:
+            full_text = app.api.full_text(article.title)
+        except WikipediaError:
+            full_text = article.extract or ""
+        if not full_text.strip():
+            if not article.extract:
+                try:
+                    article = app.api.summary(article.title)
+                    full_text = article.extract or ""
+                except WikipediaError:
+                    full_text = ""
+        if not full_text.strip():
+            raise WikipediaError(
+                "Este artigo ainda não tem texto para exportar.",
+                hint="Tente outro artigo.",
+            )
+        document = _build_export(article, full_text, fmt, lang)
+        app.last_article = article
+        app.record_view(article)
+        saved = _persist(app)
+    finally:
+        if suppressed:
+            app.ui.stream = real_stream
+    if not saved and app.interactive:
+        app.ui.warning("O artigo foi exportado, mas não consegui salvar o histórico.")
+    if copy_only:
+        if _clipboard_copy(document):
+            app.ui.success("Artigo copiado para a área de transferência.")
+            return EXIT_OK
+        app.ui.warning(
+            "Não encontrei uma ferramenta de área de transferência "
+            "(wl-copy, xclip ou pbcopy)."
+        )
+    app.ui.write(document, end="")
     return EXIT_OK
 
 
@@ -447,6 +927,33 @@ def _parse_index(value: str, length: int) -> int:
     return number - 1
 
 
+def _browse_entries(
+    app: App,
+    entries: Sequence[tuple[int, dict[str, Any]]],
+    title: str,
+) -> Optional[dict[str, Any]]:
+    """Abre seletor por setas quando há TTY real; senão devolve None."""
+    if not entries or not _navigator_available(app):
+        return None
+    nav = Navigator(
+        list(entries),
+        title=title,
+        stdin=app.ui.stdin,
+        stdout=app.ui.stream,
+        unicode=app.ui.unicode,
+        match=lambda item, text: fold(text) in fold(
+            f"{item[1].get('titulo', '')} {item[1].get('descricao', '')}"
+        ),
+        render=lambda item, number: (
+            f"{item[0]:>3}. {item[1].get('titulo', '')}"
+            f"  —  {format_relative_date(item[1].get('visto_em'))}"
+        ),
+        footer="Enter abrir artigo",
+    )
+    selected = nav.run()
+    return entries[selected][1] if selected is not None else None
+
+
 def cmd_history(app: App, tokens: Sequence[str]) -> int:
     entries = app.data.get("historico", [])
     if not isinstance(entries, list):
@@ -488,6 +995,9 @@ def cmd_history(app: App, tokens: Sequence[str]) -> int:
             str(entry.get("titulo", "")),
             meta=_entry_meta(entry),
         )
+    picked = _browse_entries(app, shown, "Histórico")
+    if picked is not None:
+        return _open_entry(app, picked)
     app.ui.hint("Use 'historico <número>' para reabrir um artigo.")
     return EXIT_OK
 
@@ -533,6 +1043,9 @@ def cmd_favorites(app: App, tokens: Sequence[str]) -> int:
             str(entry.get("titulo", "")),
             meta=_entry_meta(entry, favorite=True),
         )
+    picked = _browse_entries(app, shown, "Favoritos")
+    if picked is not None:
+        return _open_entry(app, picked)
     app.ui.hint("Use 'favoritos <número>' para abrir ou 'desfavoritar <número>'.")
     return EXIT_OK
 
@@ -691,8 +1204,16 @@ _CONFIG_KEYS = {
     "paleta": "cores",
     "imagem": "imagem",
     "modo-imagem": "imagem",
+    "render": "render",
+    "renderizador": "render",
+    "dither": "dither",
     "resumo": "resumo",
     "tamanho-resumo": "resumo",
+    "tema": "tema",
+    "theme": "tema",
+    "animacoes": "animacoes",
+    "animações": "animacoes",
+    "animations": "animacoes",
 }
 
 
@@ -706,11 +1227,29 @@ def _apply_config_value(app: App, key: str, value: str) -> str:
         config["cores"] = validate_colors(value)
     elif key == "imagem":
         config["imagem"] = normalize_image_mode(value)
+    elif key == "render":
+        config["render"] = normalize_render_mode(value)
+    elif key == "dither":
+        config["dither"] = normalize_toggle(value)
     elif key == "resumo":
         config["resumo"] = normalize_summary_size(value)
+    elif key == "tema":
+        config["tema"] = theme_name(value)
+        app.ui.set_theme(config["tema"])
+    elif key == "animacoes":
+        config["animacoes"] = normalize_toggle(value)
+        if not config["animacoes"]:
+            app.ui.animations = False
+        elif (
+            app.ui.interactive
+            and app.ui.env.get("TERM", "").strip().casefold() != "dumb"
+            and "NO_COLOR" not in app.ui.env
+        ):
+            app.ui.animations = True
     else:
         raise UsageError(
-            "Configuração desconhecida. Use idioma, tamanho, cores, imagem ou resumo."
+            "Configuração desconhecida. Use idioma, tamanho, cores, imagem, "
+            "render, dither, resumo, tema ou animacoes."
         )
     app.data["config"] = config
     app.save()
@@ -724,10 +1263,15 @@ def _print_config(app: App) -> None:
     app.ui.write(f"  tamanho         {config['tamanho']} colunas")
     app.ui.write(f"  cores           {config['cores']}")
     app.ui.write(f"  imagem          {config['imagem']}")
+    app.ui.write(f"  render          {config['render']}")
+    app.ui.write(f"  dither          {'on' if config['dither'] else 'off'}")
     app.ui.write(f"  resumo          {summary_label(config['resumo'])}")
+    app.ui.write(f"  tema            {config['tema']}")
+    app.ui.write(f"  animações       {'on' if config['animacoes'] else 'off'}")
     app.ui.hint(
-        "Altere com 'config idioma en', 'config tamanho 48', "
-        "'config cores 32', 'config imagem ascii' ou 'config resumo longo'."
+        "Altere com 'config idioma en', 'config tamanho 48', 'config cores 32', "
+        "'config imagem ascii', 'config render braille', 'config dither on' ou "
+        "'config tema neon'."
     )
 
 
@@ -744,6 +1288,10 @@ def _config_menu(app: App) -> int:
             ("3", "cores", str(config["cores"])),
             ("4", "imagem", str(config["imagem"])),
             ("5", "resumo", summary_label(config["resumo"])),
+            ("6", "render", str(config["render"])),
+            ("7", "dither", "on" if config["dither"] else "off"),
+            ("8", "tema", str(config["tema"])),
+            ("9", "animações", "on" if config["animacoes"] else "off"),
         )
         for number, label, value in rows:
             app.ui.write(
@@ -754,10 +1302,20 @@ def _config_menu(app: App) -> int:
         answer = app.ui.ask("  O que deseja alterar? ").strip()
         if not answer or answer in {"0", "q"}:
             return EXIT_OK
-        keys = {"1": "idioma", "2": "tamanho", "3": "cores", "4": "imagem", "5": "resumo"}
+        keys = {
+            "1": "idioma",
+            "2": "tamanho",
+            "3": "cores",
+            "4": "imagem",
+            "5": "resumo",
+            "6": "render",
+            "7": "dither",
+            "8": "tema",
+            "9": "animacoes",
+        }
         key = keys.get(answer)
         if key is None:
-            app.ui.warning("Escolha uma opção de 1 a 5.")
+            app.ui.warning("Escolha uma opção de 1 a 9.")
             continue
         hints = {
             "idioma": "Novo idioma (ex.: pt, en, es): ",
@@ -765,6 +1323,10 @@ def _config_menu(app: App) -> int:
             "cores": "Nova paleta (4-64): ",
             "imagem": "Modo (auto, cores, ascii, desligada): ",
             "resumo": "Tamanho do resumo (curto, medio, longo): ",
+            "render": "Renderizador (auto, blocos, braille, ascii): ",
+            "dither": "Dither (on/off): ",
+            "tema": "Tema (escuro, claro, mono, neon): ",
+            "animacoes": "Animações (on/off): ",
         }
         value = app.ui.ask("  " + hints[key]).strip()
         if not value:
@@ -856,6 +1418,9 @@ def print_help(ui: Any) -> None:
         ("--dither", "ativar dithering na quantização"),
         ("--sem-imagem", "não mostrar imagem"),
         ("--ascii", "mostrar imagem em ASCII"),
+        ("--tema <nome>", "escuro, claro, mono ou neon"),
+        ("--render <modo>", "auto, blocos, braille ou ascii"),
+        ("--sem-animacoes", "desliga animações nesta execução"),
         ("--", "trata o restante como assunto literal"),
     )
     for option, description in options:
@@ -863,6 +1428,10 @@ def print_help(ui: Any) -> None:
     ui.section("Exemplos")
     ui.write("  termpedia gato")
     ui.write('  termpedia "Albert Einstein"')
+    ui.write("  termpedia en:cat")
+    ui.write("  termpedia buscar gato")
+    ui.write("  termpedia exportar gato > artigo.md")
+    ui.write("  termpedia --tema neon --render braille gato")
     ui.write("  termpedia historico gato")
     ui.write("  termpedia atalhos add br Brasil")
     ui.write("  termpedia config cores 32")
@@ -889,6 +1458,7 @@ _HANDLERS = {
     "buscar": cmd_search,
     "aleatorio": cmd_random,
     "ler": cmd_read,
+    "exportar": cmd_export,
     "web": cmd_web,
     "historico": cmd_history,
     "favoritos": cmd_favorites,

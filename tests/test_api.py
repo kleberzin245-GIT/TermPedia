@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
 import socket
+import tempfile
 import unittest
+from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
 
@@ -18,6 +21,7 @@ from termpedia_core.api import (
     ServerError,
     WikiTimeoutError,
     WikipediaClient,
+    split_language_prefix,
 )
 from tests.helpers import FakeResponse
 
@@ -73,7 +77,7 @@ class WikipediaClientTests(unittest.TestCase):
         self.assertEqual(article.url, "https://pt.wikipedia.org/wiki/Gato")
         self.assertEqual(article.lang, "pt")
         request = opener.requests[0]
-        self.assertIn("TermPedia/1.0", request.get_header("User-agent"))
+        self.assertIn("TermPedia/1.1", request.get_header("User-agent"))
         self.assertEqual(opener.timeouts[0], 10)
 
     def test_summary_encodes_title(self) -> None:
@@ -169,6 +173,23 @@ class WikipediaClientTests(unittest.TestCase):
         with self.assertRaises(NotFoundError):
             client.full_text("X")
 
+    def test_full_text_is_cached_and_read_offline(self) -> None:
+        payload = {
+            "query": {
+                "pages": [{"title": "Gato", "extract": "Texto completo em cache."}]
+            }
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            cache_dir = Path(directory)
+            opener = Opener(json_response(payload))
+            client = self._client(opener, cache_dir=cache_dir)
+            self.assertIn("em cache", client.full_text("Gato"))
+            self.assertIn("em cache", client.full_text("Gato"))
+            self.assertEqual(len(opener.requests), 1)
+            offline = self._client(Opener(), cache_dir=cache_dir, offline=True)
+            self.assertIn("em cache", offline.full_text("Gato"))
+            self.assertEqual(offline._opener.requests, [])
+
     def test_invalid_json(self) -> None:
         response = FakeResponse(b"{nope", headers={"Content-Type": "application/json"})
         client = self._client(Opener(response))
@@ -190,15 +211,32 @@ class WikipediaClientTests(unittest.TestCase):
             client.summary("Gato")
         self.assertEqual(len(opener.requests), 2)
 
-    def test_rate_limit_has_friendly_message(self) -> None:
-        error = HTTPError(
-            "https://pt.wikipedia.org/api", 429, "Too Many Requests", hdrs={}, fp=None
-        )
-        client = self._client(Opener(error))
+    def test_rate_limit_retries_with_backoff_then_reports(self) -> None:
+        errors = [
+            HTTPError(
+                "https://pt.wikipedia.org/api",
+                429,
+                "Too Many Requests",
+                hdrs={},
+                fp=None,
+            )
+            for _ in range(3)
+        ]
+        client = self._client(Opener(*errors))
         with self.assertRaises(RateLimitError) as caught:
             client.summary("Gato")
         self.assertIn("Muitas requisições", str(caught.exception))
-        self.assertEqual(len(client._opener.requests), 1)
+        self.assertEqual(len(client._opener.requests), 3)
+
+    def test_rate_limit_recovers_on_retry(self) -> None:
+        error = HTTPError(
+            "https://pt.wikipedia.org/api", 429, "Too Many Requests", hdrs={}, fp=None
+        )
+        payload = {"title": "Gato", "extract": "ok"}
+        opener = Opener(error, json_response(payload))
+        client = self._client(opener)
+        self.assertEqual(client.summary("Gato").title, "Gato")
+        self.assertEqual(len(opener.requests), 2)
 
     def test_server_error_retries_and_reports_5xx(self) -> None:
         errors = [
@@ -235,6 +273,113 @@ class WikipediaClientTests(unittest.TestCase):
         client = self._client(Opener(json_response(["não", "é", "objeto"])))
         with self.assertRaises(InvalidResponseError):
             client.summary("Gato")
+
+    def test_autocomplete_uses_title_endpoint(self) -> None:
+        payload = {
+            "pages": [
+                {"title": "Gato", "description": "felino", "key": "Gato"},
+                {"title": "Gato de Schrödinger", "description": "experimento"},
+            ]
+        }
+        opener = Opener(json_response(payload))
+        client = self._client(opener)
+        results = client.autocomplete("gat", limit=5)
+        self.assertEqual([item.title for item in results], ["Gato", "Gato de Schrödinger"])
+        self.assertIn("search/title", opener.requests[0].full_url)
+        self.assertIn("q=gat", opener.requests[0].full_url)
+
+    def test_suggestion_returns_opensearch_title(self) -> None:
+        payload = ["gato", ["Gato"], ["felino doméstico"], ["https://pt.wikipedia.org/wiki/Gato"]]
+        opener = Opener(json_response(payload))
+        client = self._client(opener)
+        self.assertEqual(client.suggestion("gato"), "Gato")
+        self.assertIn("action=opensearch", opener.requests[0].full_url)
+
+    def test_suggestion_ignores_same_title(self) -> None:
+        payload = ["gato", ["gato"], [], []]
+        client = self._client(Opener(json_response(payload)))
+        self.assertIsNone(client.suggestion("gato"))
+
+    def test_langlinks_lists_other_languages(self) -> None:
+        payload = {
+            "query": {
+                "pages": [
+                    {
+                        "title": "Gato",
+                        "langlinks": [
+                            {"lang": "en", "title": "Cat"},
+                            {"lang": "es", "title": "Gato"},
+                        ],
+                    }
+                ]
+            }
+        }
+        opener = Opener(json_response(payload))
+        client = self._client(opener)
+        links = client.langlinks("Gato", limit=10)
+        self.assertEqual([(item.lang, item.title) for item in links], [("en", "Cat"), ("es", "Gato")])
+        self.assertEqual(links[0].description, "inglês")
+        self.assertIn("prop=langlinks", opener.requests[0].full_url)
+
+    def test_related_uses_generator_and_descriptions(self) -> None:
+        payload = {
+            "query": {
+                "pages": [
+                    {"title": "Gato", "description": "atual"},
+                    {"title": "Felino", "description": "família"},
+                    {"title": "Gato doméstico", "description": "animal"},
+                ]
+            }
+        }
+        opener = Opener(json_response(payload))
+        client = self._client(opener)
+        results = client.related("Gato", limit=5)
+        self.assertEqual([item.title for item in results], ["Felino", "Gato doméstico"])
+        self.assertEqual(results[0].description, "família")
+        self.assertIn("generator=links", opener.requests[0].full_url)
+
+    def test_language_prefix_parser(self) -> None:
+        self.assertEqual(split_language_prefix("en:cat"), ("en", "cat"))
+        self.assertEqual(
+            split_language_prefix("Star Wars: Uma Nova Esperança"),
+            (None, "Star Wars: Uma Nova Esperança"),
+        )
+        self.assertEqual(split_language_prefix("xx:teste"), (None, "xx:teste"))
+
+    def test_api_cache_avoids_second_request(self) -> None:
+        payload = {"title": "Gato", "extract": "ok"}
+        with tempfile.TemporaryDirectory() as directory:
+            opener = Opener(json_response(payload))
+            client = self._client(opener, cache_dir=Path(directory))
+            first = client.summary("Gato")
+            second = client.summary("Gato")
+            self.assertEqual(first.title, second.title)
+            self.assertEqual(len(opener.requests), 1)
+            self.assertTrue(list((Path(directory) / "api").glob("*.json")))
+
+    def test_offline_reads_cached_response(self) -> None:
+        payload = {"title": "Gato", "extract": "ok"}
+        with tempfile.TemporaryDirectory() as directory:
+            online = self._client(Opener(json_response(payload)), cache_dir=Path(directory))
+            online.summary("Gato")
+            offline = self._client(Opener(), cache_dir=Path(directory), offline=True)
+            self.assertEqual(offline.summary("Gato").title, "Gato")
+            self.assertEqual(offline._opener.requests, [])
+
+    def test_stale_cache_is_fallback_on_network_failure(self) -> None:
+        payload = {"title": "Gato", "extract": "antigo"}
+        with tempfile.TemporaryDirectory() as directory:
+            cache_dir = Path(directory)
+            online = self._client(Opener(json_response(payload)), cache_dir=cache_dir)
+            online.summary("Gato")
+            for path in (cache_dir / "api").glob("*.json"):
+                old = path.stat().st_mtime - 2 * 24 * 60 * 60
+                os.utime(path, (old, old))
+            failing = self._client(
+                Opener(URLError("offline"), URLError("offline")),
+                cache_dir=cache_dir,
+            )
+            self.assertEqual(failing.summary("Gato").title, "Gato")
 
 
 if __name__ == "__main__":

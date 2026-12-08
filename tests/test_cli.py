@@ -35,6 +35,15 @@ class ParserTests(unittest.TestCase):
         self.assertTrue(parsed.dither)
         self.assertEqual(parsed.tokens, ["gato"])
 
+    def test_theme_render_and_animation_options(self) -> None:
+        parsed = parse_args(
+            ["--tema", "neon", "--render=braille", "--sem-animacoes", "gato"]
+        )
+        self.assertEqual(parsed.theme, "neon")
+        self.assertEqual(parsed.render_mode, "braille")
+        self.assertTrue(parsed.no_animations)
+        self.assertEqual(parsed.tokens, ["gato"])
+
     def test_image_overrides_last_wins(self) -> None:
         parsed = parse_args(["--ascii", "--sem-imagem", "gato"])
         self.assertEqual(parsed.image_mode, "desligada")
@@ -51,6 +60,8 @@ class ParserTests(unittest.TestCase):
             ["--tamanho", "10"],
             ["--cores", "200"],
             ["--lang"],
+            ["--tema", "roxo"],
+            ["--render", "vaporwave"],
         ):
             with self.assertRaises(ParseError, msg=argv):
                 parse_args(argv)
@@ -80,7 +91,7 @@ class CliRunTests(unittest.TestCase):
 
     def test_version(self) -> None:
         self.assertEqual(self._run(["--version"]), EXIT_OK)
-        self.assertIn("TermPedia 1.0.0", self.output.getvalue())
+        self.assertIn("TermPedia 1.1.0", self.output.getvalue())
 
     def test_help(self) -> None:
         self.assertEqual(self._run(["--help"]), EXIT_OK)
@@ -174,12 +185,12 @@ class EntryPointSubprocessTests(unittest.TestCase):
     def test_script_entry_version(self) -> None:
         result = self._run(["termpedia.py", "--version"])
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.strip(), "TermPedia 1.0.0")
+        self.assertEqual(result.stdout.strip(), "TermPedia 1.1.0")
 
     def test_module_entry_version(self) -> None:
         result = self._run(["-m", "termpedia_core", "--version"])
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.strip(), "TermPedia 1.0.0")
+        self.assertEqual(result.stdout.strip(), "TermPedia 1.1.0")
 
     def test_help_has_no_ansi_in_pipe(self) -> None:
         result = self._run(["termpedia.py", "--help"])

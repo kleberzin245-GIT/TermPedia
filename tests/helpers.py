@@ -69,6 +69,10 @@ class FakeAPI:
         search_error: Optional[Exception] = None,
         summary_error: Optional[Exception] = None,
         full_text_error: Optional[Exception] = None,
+        suggestion: Optional[str] = None,
+        autocomplete: Optional[list[Any]] = None,
+        related: Optional[list[Any]] = None,
+        langlinks: Optional[list[Any]] = None,
     ) -> None:
         self.lang = lang
         self.articles = dict(articles or {})
@@ -78,6 +82,10 @@ class FakeAPI:
         self.search_error = search_error
         self.summary_error = summary_error
         self.full_text_error = full_text_error
+        self.suggestion_value = suggestion
+        self.autocomplete_results = list(autocomplete or [])
+        self.related_results = list(related or [])
+        self.langlinks_results = list(langlinks or [])
         self.calls: list[tuple[str, str]] = []
 
     def summary(self, title: str) -> Any:
@@ -105,3 +113,19 @@ class FakeAPI:
         if self.full_text_error is not None:
             raise self.full_text_error
         return self.full_text_value
+
+    def autocomplete(self, query: str, limit: int = 6) -> list[Any]:
+        self.calls.append(("autocomplete", query))
+        return self.autocomplete_results[:limit]
+
+    def suggestion(self, query: str) -> Optional[str]:
+        self.calls.append(("suggestion", query))
+        return self.suggestion_value
+
+    def related(self, title: str, limit: int = 5) -> list[Any]:
+        self.calls.append(("related", title))
+        return self.related_results[:limit]
+
+    def langlinks(self, title: str, limit: int = 20) -> list[Any]:
+        self.calls.append(("langlinks", title))
+        return self.langlinks_results[:limit]

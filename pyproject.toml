@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "termpedia"
-version = "1.0.0"
+version = "1.1.0"
 description = "A Wikipédia no seu terminal, em pixel art."
 readme = "README.md"
 requires-python = ">=3.9"
 license = {text = "MIT"}
 authors = [{name = "TermPedia contributors"}]
-keywords = ["wikipedia", "terminal", "pixel-art", "cli"]
+keywords = ["wikipedia", "terminal", "pixel-art", "cli", "ascii-art", "braille", "fuzzy-search", "offline-cache"]
 dependencies = ["Pillow>=9.0"]
 
 [project.optional-dependencies]

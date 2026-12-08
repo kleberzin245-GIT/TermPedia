@@ -2,10 +2,19 @@
 
 from __future__ import annotations
 
+import os
 import unittest
 from io import StringIO
+from unittest.mock import patch
 
-from termpedia_core.ui import Console, display_width, truncate, wrap_text
+from termpedia_core.interactive import Navigator
+from termpedia_core.ui import (
+    Console,
+    display_width,
+    strip_ansi,
+    truncate,
+    wrap_text,
+)
 from tests.helpers import FakeTTY
 
 
@@ -44,6 +53,10 @@ class ConsoleColorTests(unittest.TestCase):
         console = self._console({"TERM": "xterm-256color"})
         self.assertEqual(console.color_mode, "256")
 
+    def test_16_color(self) -> None:
+        console = self._console({"TERM": "xterm"})
+        self.assertEqual(console.color_mode, "16")
+
     def test_no_color_environment(self) -> None:
         console = self._console({"TERM": "xterm", "NO_COLOR": ""})
         self.assertFalse(console.color)
@@ -58,7 +71,7 @@ class ConsoleColorTests(unittest.TestCase):
     def test_combined_styles_use_semicolons(self) -> None:
         console = self._console({"TERM": "xterm"})
         styled = console.style("x", "cyan", "bold")
-        self.assertEqual(styled, "\x1b[36;1mx\x1b[0m")
+        self.assertEqual(styled, "\x1b[1;96mx\x1b[0m")
 
     def test_pipe_has_no_color(self) -> None:
         console = Console(
@@ -69,6 +82,8 @@ class ConsoleColorTests(unittest.TestCase):
         )
         self.assertFalse(console.color)
         self.assertEqual(console.color_mode, "none")
+        self.assertFalse(console.unicode)
+        self.assertEqual(console.symbol("✔", "+"), "+")
 
 
 class ConsoleLayoutTests(unittest.TestCase):
@@ -146,3 +161,95 @@ class ConsoleLayoutTests(unittest.TestCase):
         stdin.seek(0)
         with self.assertRaises(EOFError):
             console.ask()
+
+    def test_panel_and_table_keep_alignment_with_wide_chars(self) -> None:
+        console, output, _ = self._console(60)
+        console.panel("Resumo", ["ação", "coração"], footer="rodapé")
+        console.table(
+            ["Nome", "Descrição"],
+            [["Gato", "felino doméstico"], ["猫", "gato japonês"]],
+        )
+        rendered = strip_ansi(output.getvalue())
+        self.assertIn("RESUMO", rendered)
+        self.assertIn("rodapé", rendered)
+        table_rows = [
+            line
+            for line in rendered.splitlines()
+            if "Gato" in line or "猫" in line
+        ]
+        self.assertEqual(len(table_rows), 2)
+        self.assertEqual(
+            display_width(table_rows[0]), display_width(table_rows[1])
+        )
+        self.assertIn("Descrição", rendered)
+
+    def test_theme_can_change_at_runtime(self) -> None:
+        console, output, _ = self._console(80)
+        console.set_theme("neon")
+        self.assertEqual(console.theme, "neon")
+        console.set_theme("claro")
+        self.assertEqual(console.theme, "claro")
+
+    def test_list_item_long_meta_fits_width(self) -> None:
+        console, output, _ = self._console(40)
+        console.list_item("1", "Gato", meta="descrição muito longa " * 10)
+        lines = output.getvalue().splitlines()
+        self.assertTrue(lines)
+        self.assertTrue(all(display_width(line) <= 40 for line in lines))
+        self.assertIn("...", output.getvalue())
+
+    def test_navigator_truncates_long_labels(self) -> None:
+        output = FakeTTY()
+        nav = Navigator(
+            ["x" * 100],
+            title="Títulos",
+            render=lambda item, number: f"{number}. {item}",
+            stdin=FakeTTY(),
+            stdout=output,
+            unicode=False,
+            footer="rodapé com uma descrição bastante longa para truncar",
+        )
+        with patch(
+            "termpedia_core.interactive.shutil.get_terminal_size",
+            return_value=os.terminal_size((40, 24)),
+        ):
+            nav._draw()
+        lines = output.getvalue().splitlines()
+        self.assertTrue(lines)
+        self.assertTrue(all(display_width(line) <= 40 for line in lines))
+
+    def test_spinner_is_silent_when_piped(self) -> None:
+        output = StringIO()
+        console = Console(
+            stream=output,
+            stdin=StringIO(),
+            color=False,
+            interactive=True,
+            env={"TERM": "xterm"},
+            width=80,
+        )
+        with console.spinner("Carregando..."):
+            pass
+        self.assertEqual(output.getvalue(), "")
+
+    def test_paginate_finds_and_navigates_occurrences(self) -> None:
+        console, output, stdin = self._console(60, interactive=True)
+        lines = [f"linha {index}" for index in range(40)]
+        lines[2] = "o gato dorme"
+        lines[25] = "outro gato aparece"
+        stdin.write("/gato\nn\nN\nq\n")
+        stdin.seek(0)
+        completed = console.paginate("Gatos", "\n".join(lines))
+        self.assertFalse(completed)
+        rendered = output.getvalue()
+        self.assertIn("2 ocorrência(s)", rendered)
+        self.assertIn("ocorrência 2/2", rendered)
+        self.assertIn("ocorrência 1/2", rendered)
+        self.assertIn("[gato]", rendered)
+
+    def test_paginate_search_without_results_keeps_reading(self) -> None:
+        console, output, stdin = self._console(60, interactive=True)
+        stdin.write("/inexistente\nq\n")
+        stdin.seek(0)
+        console.paginate("Texto", "\n".join(f"linha {i}" for i in range(30)))
+        self.assertIn("Nenhuma ocorrência", output.getvalue())

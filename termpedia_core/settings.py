@@ -18,6 +18,8 @@ from .constants import (
     MAX_PIXEL_WIDTH,
     MIN_COLORS,
     MIN_PIXEL_WIDTH,
+    RENDER_MODE_ALIASES,
+    RENDER_MODES,
     SUMMARY_SIZES,
     SUMMARY_SIZE_LABELS,
 )
@@ -93,6 +95,49 @@ def normalize_summary_size(value: Any) -> str:
     return normalized
 
 
+def normalize_render_mode(value: Any) -> str:
+    """Normaliza o renderizador da pixel art."""
+    if not isinstance(value, str):
+        raise ValueError("Renderizador inválido. Use auto, blocos, braille ou ascii.")
+    normalized = _fold(value.strip())
+    mode = RENDER_MODE_ALIASES.get(normalized, normalized)
+    if mode not in RENDER_MODES:
+        raise ValueError("Renderizador inválido. Use auto, blocos, braille ou ascii.")
+    return mode
+
+
+def normalize_toggle(value: Any) -> bool:
+    """Interpreta on/off, sim/não ou booleano."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        normalized = _fold(value.strip())
+        if normalized in {"on", "sim", "s", "1", "true", "ligado", "ligadas"}:
+            return True
+        if normalized in {"off", "nao", "não", "n", "0", "false", "desligado", "desligadas"}:
+            return False
+    raise ValueError("Use on/off (ou sim/não).")
+
+
+def theme_name(value: Any) -> str:
+    """Valida e normaliza um tema, rejeitando valores desconhecidos."""
+    if not isinstance(value, str):
+        raise ValueError("Tema desconhecido. Use escuro, claro, mono ou neon.")
+    key = _fold(value.strip())
+    aliases = {
+        "dark": "escuro",
+        "light": "claro",
+        "mono": "mono",
+        "monocromatico": "mono",
+        "neon": "neon",
+        "escuro": "escuro",
+        "claro": "claro",
+    }
+    if key not in aliases:
+        raise ValueError("Tema desconhecido. Use escuro, claro, mono ou neon.")
+    return aliases[key]
+
+
 def summary_chars(size: str) -> int:
     """Retorna o limite de caracteres do resumo escolhido."""
     try:
@@ -122,7 +167,11 @@ def sanitize_config(raw: Any) -> dict[str, Any]:
         "tamanho": validate_width,
         "cores": validate_colors,
         "imagem": normalize_image_mode,
+        "render": normalize_render_mode,
+        "dither": normalize_toggle,
         "resumo": normalize_summary_size,
+        "tema": theme_name,
+        "animacoes": normalize_toggle,
     }
     for key, validator in validators.items():
         if key not in raw:
